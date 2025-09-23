@@ -457,6 +457,76 @@ class SymbolService(BaseService):
             self.log_error("Failed to validate ticker with Yahoo", error=e, ticker=ticker)
             return False
 
+    async def get_sectors(self) -> List[str]:
+        """Get list of available sectors."""
+        try:
+            # Since we don't have sector field in Symbol model,
+            # return common market sectors
+            sectors = [
+                "Technology",
+                "Healthcare",
+                "Financial Services",
+                "Consumer Cyclical",
+                "Communication Services",
+                "Industrials",
+                "Consumer Defensive",
+                "Energy",
+                "Utilities",
+                "Real Estate",
+                "Materials",
+                "Basic Materials",
+                "Aerospace & Defense",
+                "Automotive",
+                "Banking",
+                "Biotechnology",
+                "Insurance",
+                "Oil & Gas",
+                "Pharmaceuticals",
+                "Retail",
+                "Telecommunications"
+            ]
+
+            self.log_info("Retrieved sectors list", count=len(sectors))
+            return sorted(sectors)
+
+        except Exception as e:
+            self.log_error("Failed to get sectors", error=e)
+            raise DataServiceException(f"Failed to get sectors: {e}")
+
+    async def get_currencies(self) -> List[str]:
+        """Get list of available currencies."""
+        try:
+            # Return common trading currencies
+            currencies = [
+                "USD",  # US Dollar
+                "EUR",  # Euro
+                "GBP",  # British Pound
+                "JPY",  # Japanese Yen
+                "CAD",  # Canadian Dollar
+                "AUD",  # Australian Dollar
+                "CHF",  # Swiss Franc
+                "CNY",  # Chinese Yuan
+                "BRL",  # Brazilian Real
+                "MXN",  # Mexican Peso
+                "INR",  # Indian Rupee
+                "KRW",  # South Korean Won
+                "SGD",  # Singapore Dollar
+                "HKD",  # Hong Kong Dollar
+                "NOK",  # Norwegian Krone
+                "SEK",  # Swedish Krona
+                "DKK",  # Danish Krone
+                "PLN",  # Polish Zloty
+                "CZK",  # Czech Koruna
+                "HUF"   # Hungarian Forint
+            ]
+
+            self.log_info("Retrieved currencies list", count=len(currencies))
+            return sorted(currencies)
+
+        except Exception as e:
+            self.log_error("Failed to get currencies", error=e)
+            raise DataServiceException(f"Failed to get currencies: {e}")
+
 
 class PriceService(BaseService):
     """Service for price data management."""
