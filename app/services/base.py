@@ -1,0 +1,304 @@
+"""
+Base classes and exceptions for services.
+"""
+import logging
+from abc import ABC, abstractmethod
+from typing import Optional, Dict, Any, List, TypeVar, Generic
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
+
+from app.core.database import get_async_session
+
+
+# Type variables for generic repository
+T = TypeVar('T')
+CreateSchemaType = TypeVar('CreateSchemaType')
+UpdateSchemaType = TypeVar('UpdateSchemaType')
+
+
+class ServiceException(Exception):
+    """
+    Base exception for all service-related errors.
+    """
+    
+    def __init__(
+        self,
+        message: str,
+        error_code: Optional[str] = None,
+        details: Optional[Dict[str, Any]] = None
+    ):
+        self.message = message
+        self.error_code = error_code
+        self.details = details or {}
+        super().__init__(self.message)
+
+
+class DataServiceException(ServiceException):
+    """Exception for data service operations."""
+    pass
+
+
+class BacktestServiceException(ServiceException):
+    """Exception for backtest service operations."""
+    pass
+
+
+class StrategyServiceException(ServiceException):
+    """Exception for strategy service operations."""
+    pass
+
+
+class MLServiceException(ServiceException):
+    """Exception for ML service operations."""
+    pass
+
+
+class ValidationException(ServiceException):
+    """Exception for validation errors."""
+    pass
+
+
+class NotFoundError(ServiceException):
+    """Exception for resource not found errors."""
+    pass
+
+
+class DuplicateError(ServiceException):
+    """Exception for duplicate resource errors."""
+    pass
+
+
+class ExternalAPIError(ServiceException):
+    """Exception for external API errors."""
+    pass
+
+
+class BaseRepository(ABC, Generic[T]):
+    """
+    Abstract base repository for database operations.
+    """
+    
+    def __init__(self, db_session: Session):
+        self.db = db_session
+        self.logger = logging.getLogger(self.__class__.__name__)
+    
+    @abstractmethod
+    def get_model_class(self) -> type:
+        """Return the SQLAlchemy model class."""
+        pass
+    
+    async def get_by_id(self, id: UUID) -> Optional[T]:
+        """Get entity by ID."""
+        try:
+            model_class = self.get_model_class()
+            result = await self.db.get(model_class, id)
+            return result
+        except Exception as e:
+            self.logger.error(f"Error getting {self.get_model_class().__name__} by ID {id}: {e}")
+            raise ServiceException(f"Failed to get entity by ID: {e}")
+    
+    async def get_all(
+        self,
+        skip: int = 0,
+        limit: int = 100,
+        filters: Optional[Dict[str, Any]] = None
+    ) -> List[T]:
+        """Get all entities with pagination and filters."""
+        try:
+            model_class = self.get_model_class()
+            query = self.db.query(model_class)
+            
+            # Apply filters
+            if filters:
+                for key, value in filters.items():
+                    if hasattr(model_class, key):
+                        query = query.filter(getattr(model_class, key) == value)
+            
+            # Apply pagination
+            query = query.offset(skip).limit(limit)
+            result = await query.all()
+            return result
+        except Exception as e:
+            self.logger.error(f"Error getting all {self.get_model_class().__name__}: {e}")
+            raise ServiceException(f"Failed to get entities: {e}")
+    
+    async def create(self, obj_in: CreateSchemaType) -> T:
+        """Create new entity."""
+        try:
+            model_class = self.get_model_class()
+            
+            # Convert Pydantic model to dict
+            if hasattr(obj_in, 'model_dump'):
+                obj_data = obj_in.model_dump()
+            else:
+                obj_data = obj_in.dict()
+            
+            db_obj = model_class(**obj_data)
+            self.db.add(db_obj)
+            await self.db.commit()
+            await self.db.refresh(db_obj)
+            return db_obj
+        except Exception as e:
+            await self.db.rollback()
+            self.logger.error(f"Error creating {self.get_model_class().__name__}: {e}")
+            raise ServiceException(f"Failed to create entity: {e}")
+    
+    async def update(self, id: UUID, obj_in: UpdateSchemaType) -> Optional[T]:
+        """Update entity by ID."""
+        try:
+            db_obj = await self.get_by_id(id)
+            if not db_obj:
+                return None
+            
+            # Convert Pydantic model to dict
+            if hasattr(obj_in, 'model_dump'):
+                obj_data = obj_in.model_dump(exclude_unset=True)
+            else:
+                obj_data = obj_in.dict(exclude_unset=True)
+            
+            for field, value in obj_data.items():
+                setattr(db_obj, field, value)
+            
+            await self.db.commit()
+            await self.db.refresh(db_obj)
+            return db_obj
+        except Exception as e:
+            await self.db.rollback()
+            self.logger.error(f"Error updating {self.get_model_class().__name__} {id}: {e}")
+            raise ServiceException(f"Failed to update entity: {e}")
+    
+    async def delete(self, id: UUID) -> bool:
+        """Delete entity by ID (soft delete if supported)."""
+        try:
+            db_obj = await self.get_by_id(id)
+            if not db_obj:
+                return False
+            
+            # Check if model supports soft delete
+            if hasattr(db_obj, 'is_deleted'):
+                db_obj.is_deleted = True
+                await self.db.commit()
+            else:
+                await self.db.delete(db_obj)
+                await self.db.commit()
+            
+            return True
+        except Exception as e:
+            await self.db.rollback()
+            self.logger.error(f"Error deleting {self.get_model_class().__name__} {id}: {e}")
+            raise ServiceException(f"Failed to delete entity: {e}")
+
+
+class BaseService(ABC):
+    """
+    Abstract base service class with common functionality.
+    """
+    
+    def __init__(self, db_session: Optional[Session] = None):
+        self.db = db_session or get_db_session()
+        self.logger = logging.getLogger(self.__class__.__name__)
+        self._setup_logging()
+    
+    def _setup_logging(self):
+        """Setup structured logging for the service."""
+        if not self.logger.handlers:
+            handler = logging.StreamHandler()
+            formatter = logging.Formatter(
+                '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+            )
+            handler.setFormatter(formatter)
+            self.logger.addHandler(handler)
+            self.logger.setLevel(logging.INFO)
+    
+    def log_info(self, message: str, **kwargs):
+        """Log info message with structured data."""
+        extra_data = " | ".join([f"{k}={v}" for k, v in kwargs.items()])
+        self.logger.info(f"{message} | {extra_data}" if extra_data else message)
+    
+    def log_error(self, message: str, error: Exception = None, **kwargs):
+        """Log error message with structured data."""
+        extra_data = " | ".join([f"{k}={v}" for k, v in kwargs.items()])
+        error_msg = f" | Error: {str(error)}" if error else ""
+        full_message = f"{message} | {extra_data}{error_msg}" if extra_data else f"{message}{error_msg}"
+        self.logger.error(full_message)
+    
+    def log_warning(self, message: str, **kwargs):
+        """Log warning message with structured data."""
+        extra_data = " | ".join([f"{k}={v}" for k, v in kwargs.items()])
+        self.logger.warning(f"{message} | {extra_data}" if extra_data else message)
+    
+    async def __aenter__(self):
+        """Async context manager entry."""
+        return self
+    
+    async def __aexit__(self, exc_type, exc_val, exc_tb):
+        """Async context manager exit."""
+        if self.db:
+            await self.db.close()
+
+
+class CacheService:
+    """
+    Simple in-memory cache service for optimization.
+    """
+    
+    def __init__(self):
+        self._cache: Dict[str, Any] = {}
+        self.logger = logging.getLogger(self.__class__.__name__)
+    
+    def get(self, key: str) -> Optional[Any]:
+        """Get value from cache."""
+        return self._cache.get(key)
+    
+    def set(self, key: str, value: Any, ttl: Optional[int] = None):
+        """Set value in cache (TTL not implemented in simple version)."""
+        self._cache[key] = value
+        self.logger.debug(f"Cache set: {key}")
+    
+    def delete(self, key: str):
+        """Delete value from cache."""
+        if key in self._cache:
+            del self._cache[key]
+            self.logger.debug(f"Cache deleted: {key}")
+    
+    def clear(self):
+        """Clear all cache."""
+        self._cache.clear()
+        self.logger.info("Cache cleared")
+    
+    def has(self, key: str) -> bool:
+        """Check if key exists in cache."""
+        return key in self._cache
+
+
+# Global cache instance
+cache_service = CacheService()
+
+
+class ServiceRegistry:
+    """
+    Service registry for dependency injection.
+    """
+    
+    def __init__(self):
+        self._services: Dict[str, Any] = {}
+    
+    def register(self, name: str, service: Any):
+        """Register a service."""
+        self._services[name] = service
+    
+    def get(self, name: str) -> Any:
+        """Get a registered service."""
+        if name not in self._services:
+            raise ServiceException(f"Service '{name}' not registered")
+        return self._services[name]
+    
+    def has(self, name: str) -> bool:
+        """Check if service is registered."""
+        return name in self._services
+
+
+# Global service registry
+service_registry = ServiceRegistry()
