@@ -3,6 +3,7 @@ API endpoint tests.
 """
 import pytest
 from fastapi.testclient import TestClient
+from unittest.mock import patch, MagicMock
 from app.main import app
 
 client = TestClient(app)
@@ -235,16 +236,134 @@ def sample_backtest(sample_symbol):
 
 class TestIntegration:
     """Integration tests using fixtures."""
-    
+
     def test_full_workflow(self, sample_symbol, sample_backtest):
         """Test complete workflow from symbol to backtest."""
         # Verify symbol was created
         assert sample_symbol["ticker"] == "FIXTURE.SA"
-        
+
         # Verify backtest was created
         assert sample_backtest["name"] == "Fixture Backtest"
-        
+
         # Get backtest results
         backtest_id = sample_backtest["id"]
         response = client.get(f"/api/v1/backtests/{backtest_id}/results")
         assert response.status_code in [200, 404]  # 404 if no results yet
+
+
+class TestMockedEndpoints:
+    """Test endpoints with mocked services."""
+
+    @patch('app.services.data_service.SymbolService.list_symbols')
+    def test_list_symbols_mocked(self, mock_list):
+        """Test list symbols with mocked service."""
+        mock_list.return_value = [
+            {
+                "id": 1,
+                "ticker": "AAPL",
+                "name": "Apple Inc.",
+                "sector": "Technology",
+                "currency": "USD",
+                "is_active": True
+            }
+        ]
+
+        response = client.get("/api/v1/symbols/")
+        assert response.status_code == 200
+        data = response.json()
+        assert len(data) == 1
+        assert data[0]["ticker"] == "AAPL"
+
+    @patch('app.services.data_service.YahooFinanceService.validate_ticker')
+    def test_download_data_mocked(self, mock_validate):
+        """Test download data with mocked validation."""
+        mock_validate.return_value = True
+
+        request_data = {
+            "ticker": "AAPL",
+            "start_date": "2023-01-01",
+            "end_date": "2023-12-31"
+        }
+
+        response = client.post("/api/v1/data/download", json=request_data)
+        assert response.status_code == 200
+        data = response.json()
+        assert "message" in data
+
+    @patch('app.services.ml_service.MLService.predict_direction')
+    def test_ml_predict_mocked(self, mock_predict):
+        """Test ML prediction with mocked service."""
+        mock_predict.return_value = {
+            "ticker": "AAPL",
+            "prediction": "up",
+            "confidence": 0.75,
+            "should_trade": True,
+            "features_used": ["returns", "rsi"],
+            "model_type": "logistic_regression"
+        }
+
+        response = client.post("/api/v1/ml/predict?ticker=AAPL")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["ticker"] == "AAPL"
+        assert data["prediction"] == "up"
+        assert data["confidence"] == 0.75
+
+    def test_get_available_strategies(self):
+        """Test get available strategies endpoint."""
+        response = client.get("/api/v1/strategies/available")
+        assert response.status_code == 200
+        data = response.json()
+        assert len(data) > 0
+        assert "name" in data[0]
+        assert "description" in data[0]
+        assert "parameters" in data[0]
+
+    def test_get_available_models(self):
+        """Test get available ML models endpoint."""
+        response = client.get("/api/v1/ml/models/available")
+        assert response.status_code == 200
+        data = response.json()
+        assert len(data) > 0
+        assert "name" in data[0]
+        assert "description" in data[0]
+        assert "type" in data[0]
+
+    def test_get_available_features(self):
+        """Test get available ML features endpoint."""
+        response = client.get("/api/v1/ml/features/available")
+        assert response.status_code == 200
+        data = response.json()
+        assert len(data) > 0
+        assert "name" in data[0]
+        assert "description" in data[0]
+        assert "type" in data[0]
+
+    def test_get_available_indicators(self):
+        """Test get available indicators endpoint."""
+        response = client.get("/api/v1/data/indicators/available")
+        assert response.status_code == 200
+        data = response.json()
+        assert len(data) > 0
+        assert isinstance(data, list)
+        assert "SMA_20" in data
+        assert "RSI_14" in data
+
+    def test_get_job_types(self):
+        """Test get available job types endpoint."""
+        response = client.get("/api/v1/jobs/types/available")
+        assert response.status_code == 200
+        data = response.json()
+        assert len(data) > 0
+        assert "data_download" in data
+        assert "backtest_execution" in data
+
+    def test_get_job_statuses(self):
+        """Test get available job statuses endpoint."""
+        response = client.get("/api/v1/jobs/status/available")
+        assert response.status_code == 200
+        data = response.json()
+        assert len(data) > 0
+        assert "pending" in data
+        assert "running" in data
+        assert "completed" in data
