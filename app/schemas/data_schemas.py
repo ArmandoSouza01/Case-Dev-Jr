@@ -114,7 +114,7 @@ class PriceData(SchemaBase):
     Schema for OHLCV price data.
     """
     
-    date: date = Field(..., description="Price date")
+    date: datetime = Field(..., description="Price date")
     open: PositiveFloat = Field(..., description="Opening price")
     high: PositiveFloat = Field(..., description="Highest price")
     low: PositiveFloat = Field(..., description="Lowest price")
@@ -150,7 +150,7 @@ class PriceDataResponse(IDMixin, DateTimeMixin):
     
     symbol_id: str = Field(..., description="Symbol UUID")
     ticker: str = Field(..., description="Stock ticker symbol")
-    date: date = Field(..., description="Price date")
+    date: datetime = Field(..., description="Price date")
     open: float = Field(..., description="Opening price")
     high: float = Field(..., description="Highest price")
     low: float = Field(..., description="Lowest price")
@@ -170,7 +170,7 @@ class IndicatorData(SchemaBase):
     Schema for technical indicator data.
     """
     
-    date: date = Field(..., description="Indicator date")
+    date: datetime = Field(..., description="Indicator date")
     name: str = Field(
         ...,
         min_length=1,
@@ -206,7 +206,7 @@ class IndicatorResponse(IDMixin, DateTimeMixin):
     
     symbol_id: str = Field(..., description="Symbol UUID")
     ticker: str = Field(..., description="Stock ticker symbol")
-    date: date = Field(..., description="Indicator date")
+    date: datetime = Field(..., description="Indicator date")
     name: str = Field(..., description="Indicator name")
     value: float = Field(..., description="Indicator value")
     params_hash: Optional[str] = Field(None, description="Parameters hash")
@@ -261,7 +261,7 @@ class DataSyncRequest(SchemaBase):
                     "startDate": "2023-01-01",
                     "endDate": "2023-12-31",
                     "source": "yahoo_finance",
-                    "forceUpdate": false
+                    "forceUpdate": False
                 }
             ]
         }
@@ -332,7 +332,7 @@ class DataUpdateRequest(SchemaBase):
                     "indicators": ["SMA_20", "RSI_14", "MACD"],
                     "startDate": "2023-01-01",
                     "endDate": "2023-12-31",
-                    "recalculate": false
+                    "recalculate": False
                 }
             ]
         }

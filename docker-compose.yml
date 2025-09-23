@@ -32,6 +32,7 @@ services:
       - ENVIRONMENT=${ENVIRONMENT:-development}
     ports:
       - "8000:8000"
+      - "8888:8888"
     volumes:
       - ./app:/app/app
       - ./notebooks:/app/notebooks

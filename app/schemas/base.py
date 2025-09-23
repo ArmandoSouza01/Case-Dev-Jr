@@ -25,10 +25,6 @@ class SchemaBase(BaseModel):
         validate_assignment=True,
         # Allow population by field name or alias
         populate_by_name=True,
-        # Convert snake_case to camelCase for JSON serialization
-        alias_generator=to_camel,
-        # Serialize by alias (camelCase)
-        ser_by_alias=True,
         # Exclude None values from serialization
         exclude_none=True,
         # Use strict mode for better validation

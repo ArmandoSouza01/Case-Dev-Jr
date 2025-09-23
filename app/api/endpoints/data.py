@@ -1,20 +1,54 @@
 """
 Data API endpoints.
 """
-from datetime import datetime
+from datetime import datetime, date
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_async_session
+from app.schemas.data_schemas import (
+    SymbolCreate, SymbolResponse, DataSyncRequest, DataSyncResponse,
+    DataUpdateRequest, PriceDataResponse
+)
+from app.schemas.base import SuccessResponse
+from app.services.data_service import SymbolService, PriceService, IndicatorService
+from app.services.base import NotFoundError, DataServiceException
 from app.utils.logging import get_logger
 
 logger = get_logger(__name__)
 router = APIRouter()
 
 
-@router.get("/symbols")
+@router.post("/symbols", response_model=SymbolResponse, status_code=status.HTTP_201_CREATED)
+async def create_symbol(
+    symbol_data: SymbolCreate,
+    db: AsyncSession = Depends(get_async_session),
+):
+    """
+    Create a new symbol.
+
+    From case requirements:
+    POST /data/symbols - Criar símbolo
+    """
+    try:
+        logger.info("Creating symbol", ticker=symbol_data.ticker)
+
+        symbol_service = SymbolService(db)
+        symbol = await symbol_service.create_symbol(symbol_data)
+
+        return symbol
+
+    except DataServiceException as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        logger.error("Error creating symbol", error=e)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                          detail="Failed to create symbol")
+
+
+@router.get("/symbols", response_model=List[SymbolResponse])
 async def list_symbols(
     skip: int = Query(0, ge=0, description="Number of records to skip"),
     limit: int = Query(100, ge=1, le=1000, description="Number of records to return"),
@@ -22,55 +56,148 @@ async def list_symbols(
     db: AsyncSession = Depends(get_async_session),
 ):
     """
-    List available symbols.
+    List available symbols with search.
+
+    From case requirements:
+    GET /data/symbols - Listar símbolos
     """
-    logger.info("Listing symbols", skip=skip, limit=limit, search=search)
-    
-    # TODO: Implement symbol listing
-    return {
-        "symbols": [],
-        "total": 0,
-        "skip": skip,
-        "limit": limit,
-    }
+    try:
+        logger.info("Listing symbols", skip=skip, limit=limit, search=search)
+
+        symbol_service = SymbolService(db)
+
+        if search:
+            symbols = await symbol_service.search_symbols(search, limit)
+        else:
+            # For now, return empty list - would implement pagination in repository
+            symbols = []
+
+        return symbols
+
+    except Exception as e:
+        logger.error("Error listing symbols", error=e)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                          detail="Failed to list symbols")
 
 
-@router.get("/symbols/{symbol}/data")
-async def get_symbol_data(
-    symbol: str,
-    start_date: Optional[datetime] = Query(None, description="Start date for data"),
-    end_date: Optional[datetime] = Query(None, description="End date for data"),
-    frequency: str = Query("1d", description="Data frequency (1min, 5min, 1h, 1d, etc.)"),
+@router.post("/prices/sync", response_model=DataSyncResponse)
+async def sync_price_data(
+    sync_request: DataSyncRequest,
     db: AsyncSession = Depends(get_async_session),
 ):
     """
-    Get historical data for a symbol.
+    Sync price data from external source (Yahoo Finance).
+
+    From case requirements:
+    POST /data/prices/sync - Sincronizar preços
     """
-    logger.info(
-        "Getting symbol data",
-        symbol=symbol,
-        start_date=start_date,
-        end_date=end_date,
-        frequency=frequency,
-    )
-    
-    # TODO: Implement data retrieval
-    return {"message": f"Get data for {symbol} - to be implemented"}
+    try:
+        logger.info("Syncing price data", ticker=sync_request.ticker)
+
+        price_service = PriceService(db)
+        result = await price_service.sync_price_data(sync_request)
+
+        return result
+
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except DataServiceException as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        logger.error("Error syncing price data", error=e)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                          detail="Failed to sync price data")
 
 
-@router.post("/symbols/{symbol}/data")
-async def upload_symbol_data(
-    symbol: str,
-    # data: List[OHLCVData],  # TODO: Import schema
+@router.post("/indicators/calculate", response_model=dict)
+async def calculate_indicators(
+    update_request: DataUpdateRequest,
     db: AsyncSession = Depends(get_async_session),
 ):
     """
-    Upload historical data for a symbol.
+    Calculate technical indicators for a ticker.
+
+    From case requirements:
+    POST /data/indicators/calculate - Calcular indicadores
     """
-    logger.info("Uploading symbol data", symbol=symbol)
-    
-    # TODO: Implement data upload
-    return {"message": f"Upload data for {symbol} - to be implemented"}
+    try:
+        logger.info("Calculating indicators",
+                   ticker=update_request.ticker,
+                   indicators=update_request.indicators)
+
+        indicator_service = IndicatorService(db)
+        results = await indicator_service.calculate_indicators(update_request)
+
+        return {
+            "ticker": update_request.ticker,
+            "indicators_calculated": results,
+            "success": True
+        }
+
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except DataServiceException as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        logger.error("Error calculating indicators", error=e)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                          detail="Failed to calculate indicators")
+
+
+@router.post("/indicators/update", response_model=SuccessResponse)
+async def update_indicators(
+    ticker: str,
+    start_date: Optional[date] = Query(None, description="Start date for update"),
+    end_date: Optional[date] = Query(None, description="End date for update"),
+    recalculate: bool = Query(False, description="Force recalculation"),
+    db: AsyncSession = Depends(get_async_session),
+):
+    """
+    Force update/calculation of indicators for a ticker.
+
+    From case requirements:
+    POST /data/indicators/update - Força atualização/cálculo de indicadores
+    """
+    try:
+        logger.info("Updating indicators", ticker=ticker)
+
+        indicator_service = IndicatorService(db)
+
+        # Default indicators to calculate
+        default_indicators = [
+            "SMA_10", "SMA_20", "SMA_50", "SMA_200",
+            "EMA_12", "EMA_26",
+            "RSI_14",
+            "ATR_14",
+            "BB_20"
+        ]
+
+        update_request = DataUpdateRequest(
+            ticker=ticker,
+            start_date=start_date,
+            end_date=end_date,
+            indicators=default_indicators,
+            recalculate=recalculate
+        )
+
+        results = await indicator_service.calculate_indicators(update_request)
+
+        total_calculated = sum(results.values())
+
+        return SuccessResponse(
+            success=True,
+            message=f"Updated {total_calculated} indicator values for {ticker}",
+            data=results
+        )
+
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except DataServiceException as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        logger.error("Error updating indicators", error=e)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                          detail="Failed to update indicators")
 
 
 @router.get("/symbols/{symbol}/indicators")

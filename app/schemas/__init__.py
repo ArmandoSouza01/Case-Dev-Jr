@@ -73,7 +73,6 @@ from app.schemas.result_schemas import (
     DailyPositionSchema,
     DailyPositionListResponse,
     MetricsSchema,
-    EquityCurvePoint,
     BacktestResultsSummary,
 )
 
@@ -139,6 +138,5 @@ __all__ = [
     "DailyPositionSchema",
     "DailyPositionListResponse",
     "MetricsSchema",
-    "EquityCurvePoint",
     "BacktestResultsSummary",
 ]

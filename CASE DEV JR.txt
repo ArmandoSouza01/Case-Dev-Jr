@@ -1,0 +1,137 @@
+Case – Dev Júnior (Python) • Trading Algorítmico e Backtests
+
+Contexto & Objetivo (GLOSSÁRIO E REFERÊNCIAS NO FINAL DO DOCUMENTO)
+Construir um serviço backend (API REST) para executar backtests e simulações de estratégias de trend following (estratégia que segue a direção predominante do mercado) em ações, usando dados históricos do Yahoo Finance. O sistema deve integrar o framework Backtrader para execução dos backtests e suportar uma arquitetura de monolito modular com rotinas de atualização de indicadores e persistência em Postgres.
+
+Escopo do Case (GLOSSÁRIO E REFERÊNCIAS NO FINAL DO DOCUMENTO)
+●	Focar em construir uma API com endpoints para realizar backtests parametrizáveis.
+●	Integração com Yahoo Finance para coleta de dados históricos e cálculo de indicadores.
+●	Estratégias de trend following (estratégia que segue a direção predominante do mercado) (ex.: breakouts, cruzamento de médias móveis - indicadores que suavizam preços para identificar tendências -, Donchian, momentum).
+●	Uso da biblioteca Backtrader para execução de backtests e possibilidade de execução em tempo real (paper/live mock).
+●	Modelo de ML (Machine Learning - aprendizado de máquina) simples como diferencial (ex.: regressão logística para direção do retorno).
+●	Scripts/notebooks para visualização de resultados como diferencial.
+●	Consolidar tudo em uma API REST no padrão monolito modular com rotinas (cron jobs) de atualização de indicadores.
+●	Armazenar dados e resultados em banco Postgres local.
+
+Requisitos Funcionais
+1) Endpoints Principais
+1.	POST /backtests/run – Dispara um backtest. Parâmetros (JSON): ticker, start_date, end_date, strategy_type, strategy_params (opcional), initial_cash (opcional, default 100000), commission (opcional), timeframe (ex.: 1d). Resposta: id do backtest, status inicial.
+2.	GET /backtests/{id}/results – Retorna resultados e séries: métricas (retorno, Sharpe (métrica de retorno ajustado ao risco), drawdown (queda máxima em relação ao pico anterior)), trades executados, posições diárias e curva de equity (curva de evolução do valor da carteira).
+3.	GET /backtests – Lista backtests com paginação e filtros (ticker, strategy_type, data de criação).
+4.	POST /data/indicators/update – Força atualização/cálculo de indicadores para um ticker (pode reusar a lógica do cron job).
+5.	GET /health – Status básico do serviço e conexão com Postgres.
+2) Estratégias de Trend Following
+●	Breakout (rompimento de níveis de preço relevantes) de máxima/mínima N-períodos (ex.: Donchian 20).
+●	Cruzamento de médias móveis (indicadores que suavizam preços para identificar tendências) (ex.: SMA 50/200).
+●	Momentum (força ou velocidade do movimento de preços) (retorno acumulado em janela lookback como gatilho).
+●	ATR (Average True Range, indicador de volatilidade) para stop e dimensionamento de posição (opcional).
+3) Integração com Yahoo Finance
+Utilizar a biblioteca 'yfinance' para baixar OHLCV (Open, High, Low, Close, Volume – dados de mercado) de ações. Suportar tickers internacionais e/ou locais (ex.: sufixo .SA na B3). Salvar dados brutos e indicadores calculados no Postgres.
+4) Backtrader
+Usar Backtrader como engine de backtest. Encapsular estratégias em classes e conectar o feed de dados com os dados históricos do banco (ou diretamente do yfinance quando apropriado). Devolver métricas e séries para a API.
+5) Visualização (Diferencial)
+Disponibilizar notebooks/scripts que gerem gráficos de: preços com sinais de compra/venda, curva de equity (curva de evolução do valor da carteira), distribuição de retornos, drawdown (queda máxima em relação ao pico anterior) ao longo do tempo.
+6) Regras de Gestão de Risco
+Para rodar o backtest (ou execução live), deve ser informado quanto de dinheiro (capital inicial) está disponível para trading. A estratégia NECESSARIAMENTE deve incluir um stop baseado em algum indicador técnico definido (ex.: ATR, média móvel, suporte/resistência). Além disso, deve implementar regra de 'position sizing' (dimensionamento da posição), que consiste em calcular o tamanho da posição de forma que, em caso de stop, a perda máxima seja limitada a 1% do capital total disponível.
+ 
+
+Requisitos Técnicos
+●	Python 3.11
+●	FastAPI para a API REST; Pydantic v2 para validações.
+●	Backtrader para backtests; yfinance para dados históricos.
+●	Pandas/Numpy para manipulação de séries; TA-Lib ou pandas_ta (opcional).
+●	SQLAlchemy 2 + Alembic; Postgres local (Docker).
+●	Testes com Pytest (alvo ≥ 70% de cobertura nos módulos core).
+●	Docker Compose para orquestração (serviço app + postgres).
+●	Logging estruturado (JSON) e níveis por módulo; .env para configs.
+
+Arquitetura: Monolito Modular
+
+Modelo de Dados (sugestão de esquema)
+●	symbols(id, ticker, name, exchange, currency, created_at)
+●	prices(id, symbol_id, date, open, high, low, close, volume, UNIQUE(symbol_id, date))
+●	indicators(id, symbol_id, date, name, value, params_hash, UNIQUE(symbol_id, date, name, params_hash))
+●	backtests(id, created_at, ticker, start_date, end_date, strategy_type, strategy_params_json, initial_cash, commission, status)
+●	trades(id, backtest_id, date, side, price, size, commission, pnl)
+●	daily_positions(id, backtest_id, date, position_size, cash, equity (curva de evolução do valor da carteira), drawdown (queda máxima em relação ao pico anterior))
+●	metrics(id, backtest_id, total_return, sharpe, max_drawdown (queda máxima em relação ao pico anterior), win_rate, avg_trade_return)
+●	job_runs(id, job_name, started_at, finished_at, status, message)
+
+Rotinas / Cron Jobs
+●	daily_indicators: Atualiza OHLCV (Open, High, Low, Close, Volume – dados de mercado) e recalcula indicadores de tickers cadastrados (ex.: 21:30 BRT).
+●	health_check: Verifica conectividade com Postgres e latência do Yahoo (logs em job_runs).
+
+Métricas e Avaliação
+●	Corretude do backtest (ordens/posições consistentes; métricas como Sharpe (métrica de retorno ajustado ao risco) e drawdown (queda máxima em relação ao pico anterior)).
+●	Projeto modular e legível; separação clara entre camadas core/adapters/api.
+●	Qualidade da API (contratos, validação, erros claros, documentação via OpenAPI).
+●	Persistência e migrações funcionais; reprodutibilidade com Docker Compose.
+●	Testes automatizados e cobertura; casos de borda (dados faltantes, períodos curtos).
+●	Diferenciais: uso de ML simples; notebooks com visualizações; execução ‘live’ mock; monitoramento/logs.
+
+Exemplos de Payloads
+POST /backtests/run – Body (JSON):
+{
+  "ticker": "PETR4.SA",
+  "start_date": "2021-01-01",
+  "end_date": "2024-12-31",
+  "strategy_type": "sma_cross",
+  "strategy_params": {"fast": 50, "slow": 200},
+  "initial_cash": 100000,
+  "commission": 0.001,
+  "timeframe": "1d"
+}
+GET /backtests/{id}/results – Resposta (JSON, exemplo):
+{
+  "backtest_id": "bkt_123",
+  "metrics": {"total_return": 0.27, "sharpe": 1.1, "max_drawdown (queda máxima em relação ao pico anterior)": -0.12},
+  "trades": [{"date": "2023-01-10", "side": "BUY", "price": 27.45, "size": 365}],
+  "daily_positions": [{"date": "2023-01-10", "position_size": 365, "cash": 89970.0, "equity (curva de evolução do valor da carteira)": 100000.0, "drawdown (queda máxima em relação ao pico anterior)": 0.0}],
+  "equity (curva de evolução do valor da carteira)_curve": [{"date": "2023-01-10", "equity (curva de evolução do valor da carteira)": 100000.0}, {"date": "2023-01-11", "equity (curva de evolução do valor da carteira)": 100430.0}]
+}
+
+Diferencial: Modelo de ML (Opcional)
+Implementar pipeline simples que gere uma feature set (ex.: retornos passados, RSI, SMA, volatilidade) e treine um classificador (ex.: regressão logística) para prever direção (up/down) do próximo candle. O sinal do modelo pode servir como filtro para a estratégia de trend following (estratégia que segue a direção predominante do mercado).
+
+Entregáveis
+●	Repositório com código-fonte, Dockerfile, docker-compose.yml e README detalhado.
+●	Script de migrações (Alembic) e seed mínimo (ex.: cadastro de tickers).
+●	Coleção de requests (ex.: .http ou .json do Thunder Client/Postman) para testar a API.
+●	Pelo menos 1 notebook/script de visualização (diferencial).
+●	Testes automatizados e relatório de cobertura (pytest).
+
+Prazos & Observações
+Prazo sugerido: 7 dias corridos após o recebimento. Evite dependências privadas; não inclua chaves ou segredos no repositório. Atenção a boas práticas de logging, tratamento de erros e documentação do contrato da API.
+
+Dicas
+-	Leia com atenção o glossário e utilize bastante as fontes recomendadas.
+-	Use e abuse do ChatGPT, especialmente para entender conceitos do mercado financeiro importantes para o case.
+
+Boa sorte! 📈🤖
+ 
+Exemplos Específicos de Mercado Financeiro
+●	Estratégia de Breakout (rompimento de níveis de preço relevantes) em PETR4.SA (Petrobras): comprar quando o preço rompe a máxima dos últimos 20 dias, vender quando rompe a mínima dos últimos 10 dias.
+●	Cruzamento de Médias Móveis no índice IBOV: comprar quando a média curta (20 dias) cruza acima da média longa (200 dias), vender no cruzamento contrário.
+●	Estratégia de Momentum (força ou velocidade do movimento de preços) em VALE3.SA (Vale): comprar quando o retorno acumulado em 60 dias for positivo e acima do percentil 70 da distribuição histórica, vender caso contrário.
+●	Uso de ATR (Average True Range, indicador de volatilidade) (Average True Range) para dimensionar tamanho de posição em ITUB4.SA (Itaú): calcular volatilidade de 14 períodos e limitar risco por trade a 1% do capital total.
+●	Simulação de carteira com múltiplos ativos (PETR4.SA, VALE3.SA, ITUB4.SA, BBDC4.SA) com pesos iguais e rebalanceamento mensal.
+
+Glossário de Termos
+●	Backtest: Simulação histórica de uma estratégia de trading para avaliar seu desempenho.
+●	Trend Following: Abordagem que busca identificar e operar na direção predominante do mercado (tendência).
+●	Candle: Representação gráfica que mostra, em um período de tempo, os preços de abertura, fechamento, máxima e mínima de um ativo (“gráfico de vela”, comum entre traders).
+●	Breakout (rompimento de níveis de preço relevantes): Quando o preço de um ativo rompe um nível importante (máxima/mínima) sugerindo possível início de nova tendência.
+●	Moving Average (Média Móvel): Indicador técnico que suaviza o preço ao longo do tempo; útil para identificar tendências.
+●	Momentum (força ou velocidade do movimento de preços): Medição da força ou velocidade de um movimento de preço.
+●	ATR (Average True Range, indicador de volatilidade) (Average True Range): Indicador de volatilidade que mede a amplitude média dos preços em determinado período.
+●	Sharpe (métrica de retorno ajustado ao risco) Ratio: Métrica que mede o retorno excedente de uma estratégia ajustado ao risco.
+●	Drawdown: Redução percentual máxima do capital em relação ao pico histórico durante um período.
+●	Equity Curve: Curva de evolução do valor da carteira ao longo do tempo.
+●	OHLCV (Open, High, Low, Close, Volume – dados de mercado): Dados de mercado: Open, High, Low, Close, Volume.
+ 
+Fontes e Materiais de Apoio
+●	Investopedia – https://www.investopedia.com/
+●	Backtrader Docs – https://www.backtrader.com/docu/
+●	Yahoo Finance API (yfinance) – https://pypi.org/project/yfinance/
+●	TA-Lib Technical Analysis Library – https://mrjbq7.github.io/ta-lib/
+●	QuantStart (Artigos sobre estratégias quantitativas) – https://www.quantstart.com/

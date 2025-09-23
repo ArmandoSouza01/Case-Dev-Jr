@@ -33,10 +33,17 @@ class Settings(BaseSettings):
 
     # Logging
     LOG_LEVEL: str = Field(default="INFO", description="Logging level")
+    LOG_FILE_PATH: str = Field(default="logs/app.log", description="Log file path")
+    LOG_FORMAT: str = Field(default="text", description="Log format (text or json)")
+    LOG_MAX_SIZE: str = Field(default="10MB", description="Max log file size")
+    LOG_BACKUP_COUNT: int = Field(default=5, description="Number of backup log files")
 
     # Backtest Configuration
     DEFAULT_CASH: float = Field(default=100000.0, description="Default cash for backtests")
     DEFAULT_COMMISSION: float = Field(default=0.001, description="Default commission rate")
+
+    # Metrics
+    ENABLE_METRICS: bool = Field(default=False, description="Enable Prometheus metrics")
     model_config = {
         "env_file": ".env",
         "case_sensitive": True,

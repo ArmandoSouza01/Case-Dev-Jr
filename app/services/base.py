@@ -80,7 +80,7 @@ class BaseRepository(ABC, Generic[T]):
     Abstract base repository for database operations.
     """
     
-    def __init__(self, db_session: Session):
+    def __init__(self, db_session: AsyncSession):
         self.db = db_session
         self.logger = logging.getLogger(self.__class__.__name__)
     
@@ -196,8 +196,8 @@ class BaseService(ABC):
     Abstract base service class with common functionality.
     """
     
-    def __init__(self, db_session: Optional[Session] = None):
-        self.db = db_session or get_db_session()
+    def __init__(self, db_session: Optional[AsyncSession] = None):
+        self.db = db_session
         self.logger = logging.getLogger(self.__class__.__name__)
         self._setup_logging()
     

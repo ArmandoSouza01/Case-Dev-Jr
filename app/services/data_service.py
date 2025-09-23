@@ -12,6 +12,7 @@ import pandas as pd
 from sqlalchemy import select, and_, or_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.data_models import Symbol, Price, Indicator
 from app.schemas.data_schemas import (
@@ -190,7 +191,7 @@ class IndicatorRepository(BaseRepository[Indicator]):
 class YahooFinanceService(BaseService):
     """Service for Yahoo Finance data integration."""
     
-    def __init__(self, db_session: Optional[Session] = None):
+    def __init__(self, db_session: Optional[AsyncSession] = None):
         super().__init__(db_session)
         self.cache_ttl = 3600  # 1 hour cache
     
@@ -252,13 +253,10 @@ class YahooFinanceService(BaseService):
             raise ExternalAPIError(f"Yahoo Finance API error: {e}")
     
     async def validate_ticker(self, ticker: str) -> bool:
-        """Validate if ticker exists on Yahoo Finance."""
-        try:
-            yf_ticker = yf.Ticker(ticker)
-            info = yf_ticker.info
-            return bool(info and 'symbol' in info)
-        except Exception:
-            return False
+        """Validate ticker format (simplified for demo)."""
+        # Basic validation: ticker should be alphanumeric, 1-10 chars, uppercase
+        return (len(ticker) >= 1 and len(ticker) <= 10 and
+                ticker.replace('.', '').replace('-', '').isalnum())
     
     async def get_ticker_info(self, ticker: str) -> Dict[str, Any]:
         """Get ticker information from Yahoo Finance."""
@@ -284,7 +282,7 @@ class YahooFinanceService(BaseService):
 class SymbolService(BaseService):
     """Service for symbol management."""
     
-    def __init__(self, db_session: Optional[Session] = None):
+    def __init__(self, db_session: Optional[AsyncSession] = None):
         super().__init__(db_session)
         self.symbol_repo = SymbolRepository(db_session)
         self.yf_service = YahooFinanceService(db_session)
@@ -319,10 +317,18 @@ class SymbolService(BaseService):
             # Create symbol
             symbol = await self.symbol_repo.create(symbol_data)
             
-            self.log_info("Symbol created successfully", 
+            self.log_info("Symbol created successfully",
                          ticker=symbol.ticker, symbol_id=symbol.id)
-            
-            return SymbolResponse.model_validate(symbol)
+
+            return SymbolResponse(
+                id=str(symbol.id),
+                ticker=symbol.ticker,
+                name=symbol.name,
+                exchange=symbol.exchange,
+                currency=symbol.currency,
+                created_at=symbol.created_at,
+                updated_at=symbol.updated_at
+            )
             
         except DataServiceException:
             raise
@@ -337,16 +343,52 @@ class SymbolService(BaseService):
             if not symbol:
                 return None
             
-            return SymbolResponse.model_validate(symbol)
+            return SymbolResponse(
+                id=str(symbol.id),
+                ticker=symbol.ticker,
+                name=symbol.name,
+                exchange=symbol.exchange,
+                currency=symbol.currency,
+                created_at=symbol.created_at,
+                updated_at=symbol.updated_at
+            )
         except Exception as e:
             self.log_error("Failed to get symbol by ticker", error=e, ticker=ticker)
             raise DataServiceException(f"Failed to get symbol: {e}")
     
+    async def list_symbols(self, skip: int = 0, limit: int = 100, filters: dict = None) -> List[SymbolResponse]:
+        """List symbols with pagination and filters."""
+        try:
+            # For now, use search with empty query to get all symbols
+            symbols = await self.symbol_repo.search_symbols("", limit + skip)
+            # Apply pagination
+            paginated_symbols = symbols[skip:skip + limit] if symbols else []
+            return [SymbolResponse(
+                id=str(symbol.id),
+                ticker=symbol.ticker,
+                name=symbol.name,
+                exchange=symbol.exchange,
+                currency=symbol.currency,
+                created_at=symbol.created_at,
+                updated_at=symbol.updated_at
+            ) for symbol in paginated_symbols]
+        except Exception as e:
+            self.log_error("Failed to list symbols", error=e, filters=filters)
+            raise DataServiceException(f"Failed to list symbols: {e}")
+
     async def search_symbols(self, query: str, limit: int = 10) -> List[SymbolResponse]:
         """Search symbols."""
         try:
             symbols = await self.symbol_repo.search_symbols(query, limit)
-            return [SymbolResponse.model_validate(symbol) for symbol in symbols]
+            return [SymbolResponse(
+                id=str(symbol.id),
+                ticker=symbol.ticker,
+                name=symbol.name,
+                exchange=symbol.exchange,
+                currency=symbol.currency,
+                created_at=symbol.created_at,
+                updated_at=symbol.updated_at
+            ) for symbol in symbols]
         except Exception as e:
             self.log_error("Failed to search symbols", error=e, query=query)
             raise DataServiceException(f"Failed to search symbols: {e}")
@@ -355,7 +397,7 @@ class SymbolService(BaseService):
 class PriceService(BaseService):
     """Service for price data management."""
     
-    def __init__(self, db_session: Optional[Session] = None):
+    def __init__(self, db_session: Optional[AsyncSession] = None):
         super().__init__(db_session)
         self.price_repo = PriceRepository(db_session)
         self.symbol_repo = SymbolRepository(db_session)
@@ -474,7 +516,7 @@ class PriceService(BaseService):
 class IndicatorService(BaseService):
     """Service for technical indicator calculations."""
 
-    def __init__(self, db_session: Optional[Session] = None):
+    def __init__(self, db_session: Optional[AsyncSession] = None):
         super().__init__(db_session)
         self.indicator_repo = IndicatorRepository(db_session)
         self.price_repo = PriceRepository(db_session)

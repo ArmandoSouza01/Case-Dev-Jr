@@ -1,0 +1,242 @@
+"""
+Trend following strategies for Backtrader.
+"""
+import backtrader as bt
+from typing import Dict, Any
+
+from .base import BaseStrategy
+
+
+class SMACrossStrategy(BaseStrategy):
+    """
+    Simple Moving Average Crossover Strategy.
+
+    Buys when fast SMA crosses above slow SMA.
+    Sells when fast SMA crosses below slow SMA.
+    """
+
+    params = (
+        ('fast_period', 10),
+        ('slow_period', 30),
+    )
+
+    def __init__(self):
+        super().__init__()
+
+        # Create moving averages
+        self.fast_sma = bt.indicators.SimpleMovingAverage(
+            self.data.close, period=self.params.fast_period
+        )
+        self.slow_sma = bt.indicators.SimpleMovingAverage(
+            self.data.close, period=self.params.slow_period
+        )
+
+        # Create crossover signal
+        self.crossover = bt.indicators.CrossOver(self.fast_sma, self.slow_sma)
+
+        self.logger.info(
+            "SMA Cross strategy initialized",
+            fast_period=self.params.fast_period,
+            slow_period=self.params.slow_period
+        )
+
+    def strategy_logic(self):
+        """SMA crossover logic."""
+        if not self.position:  # Not in market
+            if self.crossover > 0:  # Fast SMA crosses above slow SMA
+                self.log_signal("BUY", fast_sma=self.fast_sma[0], slow_sma=self.slow_sma[0])
+                self.enter_long()
+
+        else:  # In market
+            if self.crossover < 0:  # Fast SMA crosses below slow SMA
+                self.log_signal("SELL", fast_sma=self.fast_sma[0], slow_sma=self.slow_sma[0])
+                self.exit_position()
+
+
+class BreakoutStrategy(BaseStrategy):
+    """
+    Donchian Channel Breakout Strategy.
+
+    Buys when price breaks above highest high of N periods.
+    Sells when price breaks below lowest low of M periods.
+    """
+
+    params = (
+        ('entry_period', 20),  # Period for breakout detection
+        ('exit_period', 10),   # Period for exit signal
+    )
+
+    def __init__(self):
+        super().__init__()
+
+        # Donchian channels
+        self.highest = bt.indicators.Highest(
+            self.data.high, period=self.params.entry_period
+        )
+        self.lowest = bt.indicators.Lowest(
+            self.data.low, period=self.params.exit_period
+        )
+
+        self.logger.info(
+            "Breakout strategy initialized",
+            entry_period=self.params.entry_period,
+            exit_period=self.params.exit_period
+        )
+
+    def strategy_logic(self):
+        """Breakout logic."""
+        if not self.position:  # Not in market
+            # Buy on breakout above highest high
+            if self.data.close[0] > self.highest[-1]:
+                self.log_signal(
+                    "BREAKOUT BUY",
+                    price=self.data.close[0],
+                    highest=self.highest[-1]
+                )
+                self.enter_long()
+
+        else:  # In market
+            # Exit on breakdown below lowest low
+            if self.data.close[0] < self.lowest[-1]:
+                self.log_signal(
+                    "BREAKDOWN SELL",
+                    price=self.data.close[0],
+                    lowest=self.lowest[-1]
+                )
+                self.exit_position()
+
+
+class MomentumStrategy(BaseStrategy):
+    """
+    Momentum Strategy based on price returns.
+
+    Buys when price momentum is above threshold.
+    Sells when momentum drops below threshold.
+    """
+
+    params = (
+        ('lookback_period', 60),  # Lookback period for momentum
+        ('momentum_threshold', 0.02),  # 2% momentum threshold
+        ('holding_period', 20),  # Maximum holding period
+    )
+
+    def __init__(self):
+        super().__init__()
+
+        # Calculate momentum (price change over lookback period)
+        self.momentum = (
+            (self.data.close / self.data.close(-self.params.lookback_period)) - 1.0
+        )
+
+        # RSI for additional confirmation
+        self.rsi = bt.indicators.RelativeStrengthIndex(
+            self.data.close, period=14
+        )
+
+        self.entry_bar = None
+
+        self.logger.info(
+            "Momentum strategy initialized",
+            lookback_period=self.params.lookback_period,
+            momentum_threshold=self.params.momentum_threshold,
+            holding_period=self.params.holding_period
+        )
+
+    def strategy_logic(self):
+        """Momentum logic."""
+        if not self.position:  # Not in market
+            # Check if momentum is above threshold and RSI is not overbought
+            if (len(self.momentum) > 0 and
+                self.momentum[0] > self.params.momentum_threshold and
+                self.rsi[0] < 70):
+
+                self.log_signal(
+                    "MOMENTUM BUY",
+                    momentum=self.momentum[0],
+                    rsi=self.rsi[0]
+                )
+                self.enter_long()
+                self.entry_bar = len(self.data)
+
+        else:  # In market
+            # Exit conditions
+            bars_held = len(self.data) - self.entry_bar if self.entry_bar else 0
+
+            # Exit if momentum turns negative or holding period exceeded
+            if (len(self.momentum) > 0 and
+                (self.momentum[0] < -self.params.momentum_threshold or
+                 bars_held >= self.params.holding_period)):
+
+                self.log_signal(
+                    "MOMENTUM SELL",
+                    momentum=self.momentum[0],
+                    bars_held=bars_held
+                )
+                self.exit_position()
+                self.entry_bar = None
+
+
+class DonchianStrategy(BaseStrategy):
+    """
+    Donchian Channel Strategy.
+
+    Buys when price hits upper channel.
+    Sells when price hits lower channel.
+    """
+
+    params = (
+        ('period', 20),
+    )
+
+    def __init__(self):
+        super().__init__()
+
+        # Donchian channels
+        self.donchian_high = bt.indicators.Highest(
+            self.data.high, period=self.params.period
+        )
+        self.donchian_low = bt.indicators.Lowest(
+            self.data.low, period=self.params.period
+        )
+        self.donchian_mid = (self.donchian_high + self.donchian_low) / 2.0
+
+        self.logger.info(
+            "Donchian strategy initialized",
+            period=self.params.period
+        )
+
+    def strategy_logic(self):
+        """Donchian channel logic."""
+        if not self.position:  # Not in market
+            # Buy when price hits upper channel
+            if self.data.close[0] >= self.donchian_high[-1]:
+                self.log_signal(
+                    "DONCHIAN BUY",
+                    price=self.data.close[0],
+                    upper=self.donchian_high[-1]
+                )
+                self.enter_long()
+
+        else:  # In market
+            # Sell when price hits lower channel or middle line
+            if self.data.close[0] <= self.donchian_low[-1]:
+                self.log_signal(
+                    "DONCHIAN SELL",
+                    price=self.data.close[0],
+                    lower=self.donchian_low[-1]
+                )
+                self.exit_position()
+
+
+# Strategy factory mapping
+TREND_FOLLOWING_STRATEGIES = {
+    'sma_cross': SMACrossStrategy,
+    'breakout': BreakoutStrategy,
+    'momentum': MomentumStrategy,
+    'donchian': DonchianStrategy,
+}
+
+
+def get_strategy_class(strategy_type: str):
+    """Get strategy class by type."""
+    return TREND_FOLLOWING_STRATEGIES.get(strategy_type)

@@ -57,13 +57,13 @@ class BacktestCreate(SchemaBase):
         examples=["AAPL", "MSFT", "GOOGL"]
     )
     
-    start_date: date = Field(
+    start_date: datetime = Field(
         ...,
         description="Backtest start date",
         examples=["2023-01-01"]
     )
     
-    end_date: date = Field(
+    end_date: datetime = Field(
         ...,
         description="Backtest end date",
         examples=["2023-12-31"]
@@ -155,8 +155,8 @@ class BacktestSummary(IDMixin, DateTimeMixin):
     """
     
     ticker: str = Field(..., description="Stock ticker symbol")
-    start_date: date = Field(..., description="Backtest start date")
-    end_date: date = Field(..., description="Backtest end date")
+    start_date: datetime = Field(..., description="Backtest start date")
+    end_date: datetime = Field(..., description="Backtest end date")
     strategy_type: StrategyType = Field(..., description="Strategy type used")
     initial_cash: float = Field(..., description="Initial capital")
     commission: float = Field(..., description="Commission rate")
@@ -193,12 +193,8 @@ class DailyPosition(SchemaBase):
     """
     Schema for daily position data.
     """
-    
-    date: date = Field(..., description="Position date")
-    position_size: int = Field(..., description="Position size (shares)")
-    cash: float = Field(..., description="Available cash")
-    equity: float = Field(..., description="Total portfolio equity")
-    drawdown: Optional[float] = Field(None, description="Current drawdown percentage")
+
+    test_field: str = Field(..., description="Test field")
 
 
 class BacktestMetrics(SchemaBase):
@@ -228,7 +224,7 @@ class EquityCurvePoint(SchemaBase):
     Schema for equity curve data points.
     """
     
-    date: date = Field(..., description="Date")
+    date: datetime = Field(..., description="Date")
     equity: float = Field(..., description="Portfolio equity value")
     drawdown: float = Field(..., description="Drawdown percentage")
     benchmark: Optional[float] = Field(None, description="Benchmark value (buy & hold)")
@@ -241,8 +237,8 @@ class BacktestResponse(IDMixin, DateTimeMixin):
     
     # Basic info
     ticker: str = Field(..., description="Stock ticker symbol")
-    start_date: date = Field(..., description="Backtest start date")
-    end_date: date = Field(..., description="Backtest end date")
+    start_date: datetime = Field(..., description="Backtest start date")
+    end_date: datetime = Field(..., description="Backtest end date")
     strategy_type: StrategyType = Field(..., description="Strategy type used")
     strategy_params: Dict[str, Any] = Field(..., description="Strategy parameters")
     initial_cash: float = Field(..., description="Initial capital")

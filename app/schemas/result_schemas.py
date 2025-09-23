@@ -94,7 +94,7 @@ class TradeSchema(IDMixin, DateTimeMixin):
                     "price": 185.50,
                     "size": 100,
                     "commission": 1.00,
-                    "pnl": null,
+                    "pnl": None,
                     "signal": "sma_cross_up",
                     "portfolioValue": 98500.00
                 }
@@ -116,7 +116,7 @@ class DailyPositionSchema(IDMixin, DateTimeMixin):
     """
     
     backtest_id: str = Field(..., description="Backtest UUID")
-    date: date = Field(..., description="Position date")
+    date: datetime = Field(..., description="Position date")
     position_size: int = Field(
         ...,
         description="Position size in shares (positive for long, negative for short)"
@@ -367,7 +367,7 @@ class EquityCurvePoint(SchemaBase):
     Schema for equity curve data points.
     """
     
-    date: date = Field(..., description="Date")
+    date: datetime = Field(..., description="Date")
     equity: PositiveFloat = Field(..., description="Portfolio equity value")
     drawdown: float = Field(
         ...,

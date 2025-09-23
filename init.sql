@@ -84,7 +84,7 @@ END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
 -- Create function to calculate maximum drawdown
-CREATE OR REPLACE FUNCTION calculate_max_drawdown(values NUMERIC[])
+CREATE OR REPLACE FUNCTION calculate_max_drawdown(value_array NUMERIC[])
 RETURNS NUMERIC AS $$
 DECLARE
     max_dd NUMERIC := 0;
@@ -92,11 +92,11 @@ DECLARE
     current_dd NUMERIC;
     val NUMERIC;
 BEGIN
-    IF array_length(values, 1) < 1 THEN
+    IF array_length(value_array, 1) < 1 THEN
         RETURN NULL;
     END IF;
-    
-    FOREACH val IN ARRAY values
+
+    FOREACH val IN ARRAY value_array
     LOOP
         IF val > peak THEN
             peak := val;

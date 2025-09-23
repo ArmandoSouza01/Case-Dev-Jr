@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from prometheus_client import make_asgi_app
 import structlog
 
-from app.api.endpoints import backtests, data, health, symbols, strategies, ml, jobs
+from app.api.endpoints import backtests, data, health, symbols, jobs  # strategies, ml
 from app.core.config import settings
 from app.core.database import engine, create_tables
 from app.utils.logging import setup_logging
@@ -76,8 +76,8 @@ if settings.ENABLE_METRICS:
 app.include_router(health.router, prefix="/api/v1", tags=["health"])
 app.include_router(symbols.router, prefix="/api/v1", tags=["symbols"])
 app.include_router(data.router, prefix="/api/v1", tags=["data"])
-app.include_router(strategies.router, prefix="/api/v1", tags=["strategies"])
-app.include_router(ml.router, prefix="/api/v1", tags=["machine-learning"])
+# app.include_router(strategies.router, prefix="/api/v1", tags=["strategies"])
+# app.include_router(ml.router, prefix="/api/v1", tags=["machine-learning"])
 app.include_router(backtests.router, prefix="/api/v1", tags=["backtests"])
 app.include_router(jobs.router, prefix="/api/v1", tags=["jobs"])
 

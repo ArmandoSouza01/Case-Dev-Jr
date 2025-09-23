@@ -7,23 +7,21 @@ from fastapi import APIRouter, Depends, HTTPException, Query, BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_async_session
-from app.services.strategy_service import StrategyService
-from app.schemas.strategy_schemas import (
-    StrategyAnalysisRequest, StrategySignalResponse, StrategyAnalysisResponse
-)
-from app.schemas.base import MessageResponse
+from app.services.strategy_service import StrategyFactory
+from app.schemas.strategy_schemas import StrategyConfig
+from app.schemas.base import SuccessResponse
 
 router = APIRouter(prefix="/strategies", tags=["strategies"])
 
 
-@router.post("/analyze", response_model=MessageResponse)
+@router.post("/analyze", response_model=SuccessResponse)
 async def analyze_strategy(
     request: StrategyAnalysisRequest,
     background_tasks: BackgroundTasks,
     session: AsyncSession = Depends(get_async_session)
 ):
     """Analyze a trading strategy."""
-    strategy_service = StrategyService(session)
+    strategy_service = StrategyFactory(session)
     
     try:
         # Start analysis in background
@@ -37,7 +35,7 @@ async def analyze_strategy(
             session
         )
         
-        return MessageResponse(
+        return SuccessResponse(
             message=f"Strategy analysis started for {request.strategy_name} on {request.ticker}"
         )
         
@@ -55,7 +53,7 @@ async def _run_strategy_analysis(
 ):
     """Background task to run strategy analysis."""
     try:
-        strategy_service = StrategyService(session)
+        strategy_service = StrategyFactory(session)
         
         result = await strategy_service.analyze_strategy(
             strategy_name=strategy_name,
@@ -82,7 +80,7 @@ async def get_strategy_signals(
     session: AsyncSession = Depends(get_async_session)
 ):
     """Get strategy signals for a symbol."""
-    strategy_service = StrategyService(session)
+    strategy_service = StrategyFactory(session)
     
     try:
         signals = await strategy_service.get_strategy_signals(
@@ -141,7 +139,7 @@ async def get_strategy_performance(
     session: AsyncSession = Depends(get_async_session)
 ):
     """Get strategy performance metrics."""
-    strategy_service = StrategyService(session)
+    strategy_service = StrategyFactory(session)
     
     try:
         performance = await strategy_service.get_strategy_performance(
@@ -157,7 +155,7 @@ async def get_strategy_performance(
         raise HTTPException(status_code=500, detail=f"Failed to get performance: {str(e)}")
 
 
-@router.post("/backtest", response_model=MessageResponse)
+@router.post("/backtest", response_model=SuccessResponse)
 async def run_strategy_backtest(
     request: StrategyAnalysisRequest,
     background_tasks: BackgroundTasks,
@@ -166,7 +164,7 @@ async def run_strategy_backtest(
     session: AsyncSession = Depends(get_async_session)
 ):
     """Run a strategy backtest."""
-    strategy_service = StrategyService(session)
+    strategy_service = StrategyFactory(session)
     
     try:
         # Start backtest in background
@@ -182,7 +180,7 @@ async def run_strategy_backtest(
             session
         )
         
-        return MessageResponse(
+        return SuccessResponse(
             message=f"Strategy backtest started for {request.strategy_name} on {request.ticker}"
         )
         
@@ -202,7 +200,7 @@ async def _run_strategy_backtest(
 ):
     """Background task to run strategy backtest."""
     try:
-        strategy_service = StrategyService(session)
+        strategy_service = StrategyFactory(session)
         
         result = await strategy_service.run_strategy_backtest(
             strategy_name=strategy_name,
@@ -230,7 +228,7 @@ async def compare_strategies(
     session: AsyncSession = Depends(get_async_session)
 ):
     """Compare multiple strategies."""
-    strategy_service = StrategyService(session)
+    strategy_service = StrategyFactory(session)
     
     try:
         strategy_list = [s.strip() for s in strategies.split(",")]
@@ -258,7 +256,7 @@ async def optimize_strategy(
     session: AsyncSession = Depends(get_async_session)
 ):
     """Optimize strategy parameters."""
-    strategy_service = StrategyService(session)
+    strategy_service = StrategyFactory(session)
     
     try:
         optimization_result = await strategy_service.optimize_strategy(

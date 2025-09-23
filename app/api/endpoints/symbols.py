@@ -7,8 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_async_session
 from app.services.data_service import SymbolService
-from app.schemas.data_schemas import SymbolCreate, SymbolUpdate, SymbolResponse
-from app.schemas.base import MessageResponse
+from app.schemas.data_schemas import SymbolCreate, SymbolResponse
+from app.schemas.base import SuccessResponse
 
 router = APIRouter(prefix="/symbols", tags=["symbols"])
 
@@ -65,7 +65,7 @@ async def create_symbol(
     symbol_service = SymbolService(session)
     
     try:
-        symbol = await symbol_service.create_symbol(symbol_data.model_dump())
+        symbol = await symbol_service.create_symbol(symbol_data)
         return symbol
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -76,7 +76,7 @@ async def create_symbol(
 @router.put("/{ticker}", response_model=SymbolResponse)
 async def update_symbol(
     ticker: str,
-    symbol_data: SymbolUpdate,
+    symbol_data: SymbolCreate,
     session: AsyncSession = Depends(get_async_session)
 ):
     """Update an existing symbol."""
@@ -96,7 +96,7 @@ async def update_symbol(
         raise HTTPException(status_code=500, detail=f"Failed to update symbol: {str(e)}")
 
 
-@router.delete("/{ticker}", response_model=MessageResponse)
+@router.delete("/{ticker}", response_model=SuccessResponse)
 async def delete_symbol(
     ticker: str,
     session: AsyncSession = Depends(get_async_session)
@@ -111,7 +111,7 @@ async def delete_symbol(
     
     try:
         await symbol_service.delete_symbol(ticker)
-        return MessageResponse(message=f"Symbol {ticker} deleted successfully")
+        return SuccessResponse(message=f"Symbol {ticker} deleted successfully")
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to delete symbol: {str(e)}")
 
