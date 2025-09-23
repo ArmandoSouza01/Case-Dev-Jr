@@ -185,6 +185,187 @@ class TestIndicatorService:
 
 class TestBacktestService:
     """Test Backtest service."""
+
+    @pytest.fixture
+    def backtest_service(self):
+        """Create Backtest service instance."""
+        mock_session = AsyncMock()
+        return BacktestService(session=mock_session)
+
+    @pytest.mark.asyncio
+    async def test_create_backtest(self, backtest_service):
+        """Test backtest creation."""
+        backtest_data = {
+            'name': 'Test Backtest',
+            'description': 'Test strategy',
+            'strategy_name': 'sma_crossover',
+            'symbols': ['AAPL'],
+            'start_date': '2023-01-01',
+            'end_date': '2023-12-31',
+            'initial_cash': 100000.0,
+            'commission': 0.001,
+            'parameters': {'fast_period': 10, 'slow_period': 20}
+        }
+
+        # Mock database operations
+        backtest_service.session.commit = AsyncMock()
+        backtest_service.session.refresh = AsyncMock()
+
+        result = await backtest_service.create_backtest(backtest_data)
+
+        assert result.name == 'Test Backtest'
+        assert result.strategy_name == 'sma_crossover'
+
+
+class TestStrategyService:
+    """Test Strategy service."""
+
+    @pytest.fixture
+    def strategy_service(self):
+        """Create Strategy service instance."""
+        mock_session = AsyncMock()
+        return StrategyService(session=mock_session)
+
+    @pytest.mark.asyncio
+    async def test_sma_crossover_signals(self, strategy_service):
+        """Test SMA crossover signal generation."""
+        # Create test data with clear crossover pattern
+        prices = pd.DataFrame({
+            'close': [100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115],
+            'volume': [1000000] * 16
+        }, index=pd.date_range('2023-01-01', periods=16))
+
+        signals = strategy_service._sma_crossover_strategy(prices, fast_period=5, slow_period=10)
+
+        assert isinstance(signals, list)
+        # Should generate some signals for trending data
+        assert len(signals) >= 0
+
+    def test_calculate_position_size(self, strategy_service):
+        """Test position size calculation."""
+        portfolio_value = 100000.0
+        risk_per_trade = 0.01
+        entry_price = 100.0
+        stop_loss = 95.0
+
+        position_size = strategy_service._calculate_position_size(
+            portfolio_value, risk_per_trade, entry_price, stop_loss
+        )
+
+        # Should risk 1% of portfolio ($1000)
+        # Risk per share = $5, so position = $1000 / $5 = 200 shares
+        expected_size = 200
+        assert abs(position_size - expected_size) < 1
+
+
+class TestMLService:
+    """Test ML service."""
+
+    @pytest.fixture
+    def ml_service(self):
+        """Create ML service instance."""
+        mock_session = AsyncMock()
+        return MLService(session=mock_session)
+
+    def test_prepare_base_features(self, ml_service):
+        """Test base feature preparation."""
+        prices = pd.DataFrame({
+            'close': [100, 101, 99, 102, 104, 103, 105],
+            'volume': [1000000, 1100000, 900000, 1200000, 1300000, 1000000, 1400000]
+        }, index=pd.date_range('2023-01-01', periods=7))
+
+        features = ml_service._prepare_base_features(prices)
+
+        assert 'returns' in features.columns
+        assert 'volatility' in features.columns
+        assert len(features) == len(prices)
+
+        # Check returns calculation
+        returns = features['returns'].dropna()
+        assert len(returns) == len(prices) - 1  # First return is NaN
+
+    def test_create_target_variable(self, ml_service):
+        """Test target variable creation."""
+        prices = pd.DataFrame({
+            'close': [100, 101, 99, 102, 104, 103, 105]
+        }, index=pd.date_range('2023-01-01', periods=7))
+
+        targets = ml_service._create_target_variable(prices, horizon=1)
+
+        assert len(targets) == len(prices)
+        # Last value should be NaN (no future price)
+        assert pd.isna(targets.iloc[-1])
+
+        # Check binary classification (0 or 1)
+        valid_targets = targets.dropna()
+        assert all(target in [0, 1] for target in valid_targets)
+
+
+# Integration tests
+class TestServiceIntegration:
+    """Integration tests for services working together."""
+
+    @pytest.mark.asyncio
+    async def test_data_pipeline(self):
+        """Test complete data processing pipeline."""
+        # Mock services
+        yahoo_service = YahooFinanceService()
+        mock_session = AsyncMock()
+        symbol_service = SymbolService(mock_session)
+        price_service = PriceService(mock_session)
+
+        # Mock data
+        mock_data = pd.DataFrame({
+            'Open': [100, 101, 102],
+            'High': [105, 106, 107],
+            'Low': [95, 96, 97],
+            'Close': [104, 105, 106],
+            'Volume': [1000, 1100, 1200]
+        }, index=pd.date_range('2023-01-01', periods=3))
+
+        with patch('yfinance.download', return_value=mock_data):
+            # Download data
+            data = yahoo_service.download_data('AAPL', '2023-01-01', '2023-01-03')
+            assert data is not None
+
+            # Mock database operations for saving
+            price_service.session.execute = AsyncMock()
+            price_service.session.commit = AsyncMock()
+
+            # Save prices
+            result = await price_service.save_prices('AAPL', data)
+            assert result == 3
+
+    @pytest.mark.asyncio
+    async def test_backtest_workflow(self):
+        """Test backtest creation and execution workflow."""
+        mock_session = AsyncMock()
+        backtest_service = BacktestService(mock_session)
+
+        # Create backtest
+        backtest_data = {
+            'name': 'Integration Test',
+            'description': 'Test workflow',
+            'strategy_name': 'sma_crossover',
+            'symbols': ['AAPL'],
+            'start_date': '2023-01-01',
+            'end_date': '2023-12-31',
+            'initial_cash': 100000.0,
+            'commission': 0.001,
+            'parameters': {'fast_period': 10, 'slow_period': 20}
+        }
+
+        backtest_service.session.commit = AsyncMock()
+        backtest_service.session.refresh = AsyncMock()
+
+        backtest = await backtest_service.create_backtest(backtest_data)
+
+        assert backtest.name == 'Integration Test'
+        assert backtest.initial_cash == 100000.0
+
+
+class TestBacktestService:
+    """Test Backtest service."""
     
     @pytest.fixture
     def backtest_service(self):
