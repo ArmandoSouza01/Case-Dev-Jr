@@ -86,6 +86,55 @@ class SymbolCreate(SchemaBase):
     )
 
 
+class SymbolUpdate(SchemaBase):
+    """
+    Schema for updating symbol data.
+    """
+
+    name: Optional[str] = Field(
+        None,
+        min_length=1,
+        max_length=255,
+        description="Full company or asset name",
+        examples=["Apple Inc.", "Microsoft Corporation"]
+    )
+
+    exchange: Optional[str] = Field(
+        None,
+        min_length=1,
+        max_length=50,
+        description="Exchange where the symbol is traded",
+        examples=["NASDAQ", "NYSE", "B3"]
+    )
+
+    currency: Optional[str] = Field(
+        None,
+        min_length=3,
+        max_length=3,
+        pattern=r'^[A-Z]{3}$',
+        description="Trading currency (ISO 4217 code)",
+        examples=["USD", "EUR", "BRL"]
+    )
+
+    @field_validator('currency')
+    @classmethod
+    def validate_currency(cls, v: Optional[str]) -> Optional[str]:
+        """Validate currency format."""
+        return v.upper() if v else v
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "name": "Apple Inc. (Updated)",
+                    "exchange": "NASDAQ",
+                    "currency": "USD"
+                }
+            ]
+        }
+    )
+
+
 class SymbolResponse(IDMixin, DateTimeMixin):
     """
     Schema for symbol response data.

@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.data_models import Symbol, Price, Indicator
 from app.schemas.data_schemas import (
-    SymbolCreate, SymbolResponse, PriceData, IndicatorData,
+    SymbolCreate, SymbolUpdate, SymbolResponse, PriceData, IndicatorData,
     DataSyncRequest, DataUpdateRequest, DataSyncResponse
 )
 from app.services.base import (
@@ -392,6 +392,70 @@ class SymbolService(BaseService):
         except Exception as e:
             self.log_error("Failed to search symbols", error=e, query=query)
             raise DataServiceException(f"Failed to search symbols: {e}")
+
+    async def update_symbol(self, ticker: str, symbol_data: SymbolUpdate) -> SymbolResponse:
+        """Update an existing symbol."""
+        try:
+            # Get existing symbol
+            symbol = await self.symbol_repo.get_by_ticker(ticker)
+            if not symbol:
+                raise NotFoundError(f"Symbol {ticker} not found")
+
+            # Update fields
+            if symbol_data.name is not None:
+                symbol.name = symbol_data.name
+            if symbol_data.exchange is not None:
+                symbol.exchange = symbol_data.exchange
+            if symbol_data.currency is not None:
+                symbol.currency = symbol_data.currency
+
+            # Save changes
+            await self.symbol_repo.update(symbol)
+
+            return SymbolResponse(
+                id=str(symbol.id),
+                ticker=symbol.ticker,
+                name=symbol.name,
+                exchange=symbol.exchange,
+                currency=symbol.currency,
+                created_at=symbol.created_at,
+                updated_at=symbol.updated_at
+            )
+        except NotFoundError:
+            raise
+        except Exception as e:
+            self.log_error("Failed to update symbol", error=e, ticker=ticker)
+            raise DataServiceException(f"Failed to update symbol: {e}")
+
+    async def delete_symbol(self, ticker: str) -> bool:
+        """Delete a symbol and all related data."""
+        try:
+            # Get existing symbol
+            symbol = await self.symbol_repo.get_by_ticker(ticker)
+            if not symbol:
+                raise NotFoundError(f"Symbol {ticker} not found")
+
+            # Delete the symbol (cascade will handle related data)
+            await self.symbol_repo.delete(symbol.id)
+
+            self.log_info("Symbol deleted successfully", ticker=ticker)
+            return True
+
+        except NotFoundError:
+            raise
+        except Exception as e:
+            self.log_error("Failed to delete symbol", error=e, ticker=ticker)
+            raise DataServiceException(f"Failed to delete symbol: {e}")
+
+    async def _validate_ticker_with_yahoo(self, ticker: str) -> bool:
+        """Validate ticker with Yahoo Finance."""
+        try:
+            # Use the YahooFinanceService to validate
+            ticker_info = await self.yf_service.get_ticker_info(ticker)
+            return ticker_info is not None and len(ticker_info) > 0
+        except Exception as e:
+            self.log_error("Failed to validate ticker with Yahoo", error=e, ticker=ticker)
+            return False
 
 
 class PriceService(BaseService):
