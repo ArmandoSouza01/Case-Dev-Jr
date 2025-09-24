@@ -44,6 +44,7 @@ class Backtest(BaseModel):
     initial_cash = Column(Numeric(precision=12, scale=2), nullable=False, default=100000, comment="Initial capital")
     commission = Column(Numeric(precision=6, scale=4), nullable=False, default=0.001, comment="Commission rate")
     status = Column(String(20), nullable=False, default="pending", comment="Backtest status")
+    # error_message = Column(Text, nullable=True, comment="Error message if backtest failed")  # Will be added by migration
 
     # Relationships
     trades = relationship("Trade", back_populates="backtest", cascade="all, delete-orphan")

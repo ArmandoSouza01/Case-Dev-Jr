@@ -239,6 +239,40 @@ docker-compose logs postgres
 docker-compose exec postgres psql -U postgres -d trading_backtest -c "\dt"
 ```
 
+## 🌱 POPULAR BANCO COM DADOS DE TESTE
+
+Para facilitar os testes, use o script de seed que popula automaticamente o banco:
+
+### Opção 1: Script automático (Recomendado)
+```bash
+# Linux/Mac
+./scripts/run_seed.sh
+
+# Windows
+scripts\run_seed.bat
+```
+
+### Opção 2: Via Docker diretamente
+```bash
+# Popular dados (mantém dados existentes)
+docker-compose exec app python scripts/seed_database.py
+
+# Limpar e popular (remove todos os dados existentes)
+docker-compose exec app python scripts/seed_database.py --clear
+```
+
+### 📋 Dados inseridos automaticamente:
+- **24 símbolos** (AAPL, TSLA, PETR4.SA, BTC-USD, etc.)
+- **2 anos de dados históricos** para 10 símbolos principais
+- **Indicadores técnicos** (SMA, RSI, MACD, Bollinger Bands)
+- **4 backtests de exemplo** prontos para testar
+
+Após executar o seed, você pode:
+- ✅ Testar todos os endpoints da API
+- ✅ Executar backtests imediatamente
+- ✅ Usar o notebook de visualização
+- ✅ Não precisa inserir dados manualmente
+
 ## 🎉 STATUS FINAL
 
 **✅ TODOS OS 5 ENTREGÁVEIS OBRIGATÓRIOS IMPLEMENTADOS COM SUCESSO!**

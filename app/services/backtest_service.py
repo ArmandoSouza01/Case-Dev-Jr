@@ -818,10 +818,20 @@ class BacktestManager(BaseService):
                 self.log_info("Backtest completed successfully", backtest_id=backtest_id)
 
             except Exception as e:
+                # Log detailed error information
+                self.log_error("Backtest execution failed",
+                              error=e,
+                              backtest_id=backtest_id,
+                              ticker=backtest.ticker,
+                              strategy=backtest.strategy_type)
+
+                # Provide more specific error messages
+                error_message = self._format_error_message(e)
+
                 # Update status to failed
                 await self.backtest_repo.update(backtest_id, {
                     'status': BacktestStatus.FAILED,
-                    'error_message': str(e)
+                    'error_message': error_message
                 })
                 raise
 
@@ -985,3 +995,40 @@ class BacktestManager(BaseService):
         except Exception as e:
             self.log_error("Failed to save backtest results", error=e, backtest_id=backtest_id)
             raise BacktestServiceException(f"Failed to save results: {e}")
+
+    def _format_error_message(self, error: Exception) -> str:
+        """Format error message to be more user-friendly."""
+        error_str = str(error)
+        error_type = type(error).__name__
+
+        # Handle common error types with more specific messages
+        if "No data" in error_str or "empty" in error_str.lower():
+            return f"No market data available for the specified period. Check if the ticker symbol and date range are valid."
+
+        elif "connection" in error_str.lower() or "timeout" in error_str.lower():
+            return f"Failed to fetch market data due to connection issues. Please try again later."
+
+        elif "invalid" in error_str.lower() and "ticker" in error_str.lower():
+            return f"Invalid ticker symbol. Please verify the symbol exists and is correctly formatted."
+
+        elif "date" in error_str.lower() and ("invalid" in error_str.lower() or "format" in error_str.lower()):
+            return f"Invalid date range. Please ensure start date is before end date and dates are valid."
+
+        elif "strategy" in error_str.lower():
+            return f"Strategy execution error: {error_str}"
+
+        elif "memory" in error_str.lower() or "MemoryError" in error_type:
+            return f"Insufficient memory to process the backtest. Try reducing the date range or data complexity."
+
+        elif "KeyError" in error_type:
+            return f"Missing required data field: {error_str}. This may indicate data quality issues."
+
+        elif "ValueError" in error_type:
+            return f"Invalid data values encountered: {error_str}"
+
+        elif "ImportError" in error_type or "ModuleNotFoundError" in error_type:
+            return f"Missing required dependencies: {error_str}"
+
+        else:
+            # For unknown errors, provide the original message with context
+            return f"Backtest execution failed ({error_type}): {error_str}"
