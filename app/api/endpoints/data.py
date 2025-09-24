@@ -18,7 +18,7 @@ from app.services.base import NotFoundError, DataServiceException
 from app.utils.logging import get_logger
 
 logger = get_logger(__name__)
-router = APIRouter()
+router = APIRouter(prefix="/data")
 
 
 @router.post("/symbols", response_model=SymbolResponse, status_code=status.HTTP_201_CREATED)
@@ -225,21 +225,60 @@ async def get_symbol_indicators(
     return {"message": f"Get indicators for {symbol} - to be implemented"}
 
 
-@router.get("/sources")
+@router.get("/sources",
+           summary="List Data Sources",
+           description="Get list of all available data sources with their status and capabilities")
 async def list_data_sources():
     """
-    List available data sources.
+    List available external data sources.
+
+    Returns information about all supported data providers including:
+    - Current status (enabled/disabled)
+    - Brief description of each source
+    - Capabilities and limitations
+
+    Currently supported sources:
+    - **Yahoo Finance**: Primary source for stock prices and basic fundamentals (enabled)
+    - **Alpha Vantage**: Alternative source for market data (disabled)
+    - **Quandl**: Economic and financial data (disabled)
+    - **FRED**: Federal Reserve Economic Data (disabled)
     """
     logger.info("Listing data sources")
-    
-    # TODO: Implement data sources listing
+
     return {
         "sources": [
-            {"name": "yahoo_finance", "enabled": True, "description": "Yahoo Finance"},
-            {"name": "alpha_vantage", "enabled": False, "description": "Alpha Vantage"},
-            {"name": "quandl", "enabled": False, "description": "Quandl"},
-            {"name": "fred", "enabled": False, "description": "FRED"},
-        ]
+            {
+                "name": "yahoo_finance",
+                "enabled": True,
+                "description": "Yahoo Finance - Primary stock data provider",
+                "capabilities": ["OHLCV data", "Basic fundamentals", "Real-time quotes"],
+                "supported_markets": ["US", "International"],
+                "rate_limit": "2000 requests/hour"
+            },
+            {
+                "name": "alpha_vantage",
+                "enabled": False,
+                "description": "Alpha Vantage - Professional market data",
+                "capabilities": ["Premium data", "Forex", "Crypto", "Technical indicators"],
+                "note": "Requires API key configuration"
+            },
+            {
+                "name": "quandl",
+                "enabled": False,
+                "description": "Quandl - Economic and financial datasets",
+                "capabilities": ["Economic indicators", "Alternative data", "Historical datasets"],
+                "note": "Premium service, requires subscription"
+            },
+            {
+                "name": "fred",
+                "enabled": False,
+                "description": "FRED - Federal Reserve Economic Data",
+                "capabilities": ["US economic indicators", "Interest rates", "Government data"],
+                "note": "Free but requires API key"
+            },
+        ],
+        "active_sources": 1,
+        "total_sources": 4
     }
 
 
@@ -268,10 +307,22 @@ async def get_data_quality(
     """
     Get data quality metrics for a symbol.
     """
-    logger.info("Getting data quality", symbol=symbol)
-    
-    # TODO: Implement data quality analysis
-    return {"message": f"Get data quality for {symbol} - to be implemented"}
+    try:
+        logger.info("Getting data quality", symbol=symbol)
+
+        price_service = PriceService(db)
+
+        # Get data quality metrics
+        quality_metrics = await price_service.get_data_quality_metrics(symbol, start_date, end_date)
+
+        return quality_metrics
+
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except Exception as e:
+        logger.error("Error getting data quality", error=e, symbol=symbol)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                          detail="Failed to get data quality metrics")
 
 
 @router.get("/stats/{symbol}")
@@ -284,7 +335,19 @@ async def get_data_stats(
     """
     Get statistical information about symbol data.
     """
-    logger.info("Getting data stats", symbol=symbol)
-    
-    # TODO: Implement data statistics
-    return {"message": f"Get stats for {symbol} - to be implemented"}
+    try:
+        logger.info("Getting data stats", symbol=symbol)
+
+        price_service = PriceService(db)
+
+        # Get price statistics
+        stats = await price_service.get_price_statistics(symbol, start_date, end_date)
+
+        return stats
+
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except Exception as e:
+        logger.error("Error getting data stats", error=e, symbol=symbol)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                          detail="Failed to get data statistics")

@@ -10,7 +10,7 @@ from app.services.data_service import SymbolService
 from app.schemas.data_schemas import SymbolCreate, SymbolResponse, SymbolUpdate
 from app.schemas.base import SuccessResponse
 
-router = APIRouter(prefix="/symbols", tags=["symbols"])
+router = APIRouter(prefix="/symbols")
 
 
 @router.get("/", response_model=List[SymbolResponse])

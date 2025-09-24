@@ -642,6 +642,287 @@ class PriceService(BaseService):
             self.log_error("Failed to get price data", error=e, ticker=ticker)
             raise DataServiceException(f"Failed to get price data: {e}")
 
+    async def get_price_statistics(
+        self,
+        ticker: str,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None
+    ) -> Dict[str, Any]:
+        """Get price statistics for a symbol."""
+        try:
+            # Get symbol
+            symbol = await self.symbol_repo.get_by_ticker(ticker)
+            if not symbol:
+                raise NotFoundError(f"Symbol {ticker} not found")
+
+            # Determine date range
+            if not end_date:
+                end_date = datetime.now()
+            if not start_date:
+                start_date = end_date.replace(year=end_date.year - 1)  # Default to 1 year ago
+
+            # Get price data
+            prices = await self.price_repo.get_price_range(
+                str(symbol.id),
+                start_date.date() if hasattr(start_date, 'date') else start_date,
+                end_date.date() if hasattr(end_date, 'date') else end_date
+            )
+
+            if not prices:
+                return {
+                    "ticker": ticker,
+                    "message": "No price data available for the specified period",
+                    "data_points": 0,
+                    "date_range": {
+                        "start": start_date.date() if hasattr(start_date, 'date') else start_date,
+                        "end": end_date.date() if hasattr(end_date, 'date') else end_date
+                    }
+                }
+
+            # Convert to DataFrame for easier calculations
+            df = pd.DataFrame([
+                {
+                    'date': price.date,
+                    'open': float(price.open),
+                    'high': float(price.high),
+                    'low': float(price.low),
+                    'close': float(price.close),
+                    'volume': price.volume or 0
+                }
+                for price in prices
+            ])
+
+            # Calculate statistics
+            close_prices = df['close']
+            volumes = df['volume']
+            daily_returns = close_prices.pct_change().dropna()
+
+            stats = {
+                "ticker": ticker,
+                "data_points": len(df),
+                "date_range": {
+                    "start": df['date'].min(),
+                    "end": df['date'].max()
+                },
+                "price_statistics": {
+                    "current_price": float(close_prices.iloc[-1]),
+                    "min_price": float(close_prices.min()),
+                    "max_price": float(close_prices.max()),
+                    "average_price": float(close_prices.mean()),
+                    "median_price": float(close_prices.median()),
+                    "price_std": float(close_prices.std()),
+                    "price_range": float(close_prices.max() - close_prices.min()),
+                    "price_change": float(close_prices.iloc[-1] - close_prices.iloc[0]),
+                    "price_change_percent": float((close_prices.iloc[-1] / close_prices.iloc[0] - 1) * 100)
+                },
+                "volume_statistics": {
+                    "total_volume": int(volumes.sum()),
+                    "average_volume": int(volumes.mean()),
+                    "median_volume": int(volumes.median()),
+                    "min_volume": int(volumes.min()),
+                    "max_volume": int(volumes.max()),
+                    "volume_std": float(volumes.std())
+                },
+                "volatility_statistics": {
+                    "daily_return_mean": float(daily_returns.mean()),
+                    "daily_return_std": float(daily_returns.std()),
+                    "annualized_volatility": float(daily_returns.std() * (252 ** 0.5)),  # Assuming 252 trading days
+                    "max_daily_gain": float(daily_returns.max()),
+                    "max_daily_loss": float(daily_returns.min()),
+                    "positive_days": int((daily_returns > 0).sum()),
+                    "negative_days": int((daily_returns < 0).sum()),
+                    "positive_days_ratio": float((daily_returns > 0).mean())
+                },
+                "technical_levels": {
+                    "support_level": float(close_prices.quantile(0.1)),  # 10th percentile
+                    "resistance_level": float(close_prices.quantile(0.9)),  # 90th percentile
+                    "sma_20": float(close_prices.tail(20).mean()) if len(close_prices) >= 20 else None,
+                    "sma_50": float(close_prices.tail(50).mean()) if len(close_prices) >= 50 else None,
+                    "sma_200": float(close_prices.tail(200).mean()) if len(close_prices) >= 200 else None
+                }
+            }
+
+            self.log_info("Price statistics calculated",
+                         ticker=ticker,
+                         data_points=len(df),
+                         date_range=f"{df['date'].min()} to {df['date'].max()}")
+
+            return stats
+
+        except NotFoundError:
+            raise
+        except Exception as e:
+            self.log_error("Failed to get price statistics", error=e, ticker=ticker)
+            raise DataServiceException(f"Failed to get price statistics: {e}")
+
+    async def get_data_quality_metrics(
+        self,
+        ticker: str,
+        start_date: Optional[datetime] = None,
+        end_date: Optional[datetime] = None
+    ) -> Dict[str, Any]:
+        """Get data quality metrics for a symbol."""
+        try:
+            # Get symbol
+            symbol = await self.symbol_repo.get_by_ticker(ticker)
+            if not symbol:
+                raise NotFoundError(f"Symbol {ticker} not found")
+
+            # Determine date range
+            if not end_date:
+                end_date = datetime.now()
+            if not start_date:
+                start_date = end_date.replace(year=end_date.year - 1)  # Default to 1 year ago
+
+            # Get price data
+            prices = await self.price_repo.get_price_range(
+                str(symbol.id),
+                start_date.date() if hasattr(start_date, 'date') else start_date,
+                end_date.date() if hasattr(end_date, 'date') else end_date
+            )
+
+            if not prices:
+                return {
+                    "ticker": ticker,
+                    "message": "No price data available for quality analysis",
+                    "quality_score": 0.0,
+                    "data_points": 0,
+                    "date_range": {
+                        "start": start_date.date() if hasattr(start_date, 'date') else start_date,
+                        "end": end_date.date() if hasattr(end_date, 'date') else end_date
+                    }
+                }
+
+            # Convert to DataFrame for analysis
+            df = pd.DataFrame([
+                {
+                    'date': price.date,
+                    'open': float(price.open),
+                    'high': float(price.high),
+                    'low': float(price.low),
+                    'close': float(price.close),
+                    'volume': price.volume or 0
+                }
+                for price in prices
+            ])
+
+            # Data quality checks
+            total_points = len(df)
+
+            # Check for missing values
+            missing_open = int(df['open'].isna().sum())
+            missing_high = int(df['high'].isna().sum())
+            missing_low = int(df['low'].isna().sum())
+            missing_close = int(df['close'].isna().sum())
+            missing_volume = int(df['volume'].isna().sum())
+
+            # Check for zero volumes
+            zero_volume = int((df['volume'] == 0).sum())
+
+            # Check for price inconsistencies (high < low, close outside high/low range)
+            price_inconsistencies = 0
+            for _, row in df.iterrows():
+                if row['high'] < row['low']:
+                    price_inconsistencies += 1
+                if row['close'] > row['high'] or row['close'] < row['low']:
+                    price_inconsistencies += 1
+                if row['open'] > row['high'] or row['open'] < row['low']:
+                    price_inconsistencies += 1
+
+            # Check for extreme price movements (> 50% daily change)
+            daily_returns = df['close'].pct_change().dropna()
+            extreme_movements = int((daily_returns.abs() > 0.5).sum())
+
+            # Check for duplicate dates
+            duplicate_dates = int(df['date'].duplicated().sum())
+
+            # Check for gaps in dates (weekends excluded)
+            df['date'] = pd.to_datetime(df['date'])
+            df = df.sort_values('date')
+            try:
+                business_days = pd.bdate_range(start=df['date'].min(), end=df['date'].max())
+                expected_days = len(business_days)
+                actual_days = len(df)
+                missing_days = expected_days - actual_days
+            except Exception:
+                # Fallback if bdate_range fails
+                expected_days = actual_days = len(df)
+                missing_days = 0
+
+            # Calculate quality score (0-100)
+            completeness_score = max(0, (total_points - missing_open - missing_high - missing_low - missing_close) / total_points * 100) if total_points > 0 else 0
+            consistency_score = max(0, (total_points - price_inconsistencies) / total_points * 100) if total_points > 0 else 0
+            continuity_score = max(0, (expected_days - missing_days) / expected_days * 100) if expected_days > 0 else 0
+            volatility_score = max(0, (len(daily_returns) - extreme_movements) / len(daily_returns) * 100) if len(daily_returns) > 0 else 0
+
+            overall_quality_score = (completeness_score + consistency_score + continuity_score + volatility_score) / 4
+
+            quality_metrics = {
+                "ticker": ticker,
+                "quality_score": round(overall_quality_score, 2),
+                "data_points": total_points,
+                "date_range": {
+                    "start": df['date'].min(),
+                    "end": df['date'].max()
+                },
+                "completeness_metrics": {
+                    "completeness_score": round(completeness_score, 2),
+                    "missing_open": int(missing_open),
+                    "missing_high": int(missing_high),
+                    "missing_low": int(missing_low),
+                    "missing_close": int(missing_close),
+                    "missing_volume": int(missing_volume),
+                    "zero_volume_days": int(zero_volume)
+                },
+                "consistency_metrics": {
+                    "consistency_score": round(consistency_score, 2),
+                    "price_inconsistencies": int(price_inconsistencies),
+                    "duplicate_dates": int(duplicate_dates)
+                },
+                "continuity_metrics": {
+                    "continuity_score": round(continuity_score, 2),
+                    "expected_business_days": int(expected_days),
+                    "actual_days": int(actual_days),
+                    "missing_days": int(missing_days),
+                    "coverage_percentage": round((actual_days / expected_days * 100) if expected_days > 0 else 0, 2)
+                },
+                "volatility_metrics": {
+                    "volatility_score": round(volatility_score, 2),
+                    "extreme_movements": int(extreme_movements),
+                    "total_return_days": int(len(daily_returns)),
+                    "extreme_movement_percentage": round((extreme_movements / len(daily_returns) * 100) if len(daily_returns) > 0 else 0, 2)
+                },
+                "recommendations": []
+            }
+
+            # Add recommendations based on quality issues
+            if completeness_score < 95:
+                quality_metrics["recommendations"].append("Consider filling missing price data")
+            if consistency_score < 90:
+                quality_metrics["recommendations"].append("Review data for price inconsistencies")
+            if continuity_score < 85:
+                quality_metrics["recommendations"].append("Fill gaps in trading days data")
+            if volatility_score < 95:
+                quality_metrics["recommendations"].append("Review extreme price movements for accuracy")
+            if zero_volume > total_points * 0.1:
+                quality_metrics["recommendations"].append("Investigate high number of zero-volume days")
+
+            if not quality_metrics["recommendations"]:
+                quality_metrics["recommendations"].append("Data quality is good")
+
+            self.log_info("Data quality metrics calculated",
+                         ticker=ticker,
+                         quality_score=overall_quality_score,
+                         data_points=total_points)
+
+            return quality_metrics
+
+        except NotFoundError:
+            raise
+        except Exception as e:
+            self.log_error("Failed to get data quality metrics", error=e, ticker=ticker)
+            raise DataServiceException(f"Failed to get data quality metrics: {e}")
+
 
 class IndicatorService(BaseService):
     """Service for technical indicator calculations."""

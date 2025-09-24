@@ -82,7 +82,14 @@ class MetricRepository(BaseRepository[Metric]):
             result = await self.db.execute(
                 select(Metric).where(Metric.backtest_id == backtest_id)
             )
-            return result.scalar_one_or_none()
+            metrics = result.scalars().all()
+            if len(metrics) == 0:
+                return None
+            elif len(metrics) == 1:
+                return metrics[0]
+            else:
+                self.logger.warning(f"Found {len(metrics)} metrics for backtest {backtest_id}, using the most recent one")
+                return max(metrics, key=lambda m: m.created_at)
         except Exception as e:
             self.logger.error(f"Error getting metrics for backtest {backtest_id}: {e}")
             raise BacktestServiceException(f"Failed to get metrics: {e}")

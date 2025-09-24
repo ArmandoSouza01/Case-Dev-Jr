@@ -3,6 +3,7 @@ Health check endpoints.
 """
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import text
 
 from app.core.database import get_async_session
 
@@ -28,7 +29,7 @@ async def database_health_check(db: AsyncSession = Depends(get_async_session)):
     """
     try:
         # Simple query to test database connection
-        result = await db.execute("SELECT 1")
+        result = await db.execute(text("SELECT 1"))
         result.fetchone()
         
         return {

@@ -50,7 +50,7 @@ class BacktestCreate(SchemaBase):
     """
     Schema for creating a new backtest.
     """
-    
+
     ticker: str = Field(
         ...,
         min_length=1,
@@ -59,40 +59,45 @@ class BacktestCreate(SchemaBase):
         description="Stock ticker symbol (uppercase)",
         examples=["AAPL", "MSFT", "GOOGL"]
     )
-    
+
     start_date: datetime = Field(
         ...,
+        alias="startDate",
         description="Backtest start date",
         examples=["2023-01-01"]
     )
-    
+
     end_date: datetime = Field(
         ...,
+        alias="endDate",
         description="Backtest end date",
         examples=["2023-12-31"]
     )
-    
+
     strategy_type: StrategyType = Field(
         ...,
+        alias="strategyType",
         description="Type of trading strategy to use",
         examples=["trend_following", "mean_reversion", "ml_strategy"]
     )
-    
+
     strategy_params: Dict[str, Any] = Field(
         default_factory=dict,
+        alias="strategyParams",
         description="Strategy-specific parameters",
         examples=[
             {"fast": 10, "slow": 30},
             {"period": 20, "threshold": 0.02}
         ]
     )
-    
+
     initial_cash: PositiveFloat = Field(
         default=100000.0,
+        alias="initialCash",
         description="Initial capital for the backtest",
         examples=[100000.0, 50000.0, 250000.0]
     )
-    
+
     commission: float = Field(
         default=0.001,
         ge=0.0,
@@ -100,13 +105,13 @@ class BacktestCreate(SchemaBase):
         description="Commission rate (0.001 = 0.1%)",
         examples=[0.001, 0.005, 0.01]
     )
-    
+
     timeframe: TimeFrame = Field(
         default=TimeFrame.ONE_DAY,
         description="Data timeframe for the backtest",
         examples=["1d", "1h", "15m"]
     )
-    
+
     @field_validator('ticker')
     @classmethod
     def validate_ticker(cls, v: str) -> str:
@@ -114,7 +119,29 @@ class BacktestCreate(SchemaBase):
         if not v.isupper():
             raise ValueError('Ticker must be uppercase')
         return v
-    
+
+    @field_validator('start_date', 'end_date', mode='before')
+    @classmethod
+    def _coerce_date_strings_to_datetime(cls, v):
+        """Allow date-only inputs (e.g., '2023-01-01') by coercing to midnight datetime."""
+        if isinstance(v, datetime):
+            return v
+        if isinstance(v, date):
+            return datetime.combine(v, datetime.min.time())
+        if isinstance(v, str):
+            # Try full datetime first
+            try:
+                return datetime.fromisoformat(v)
+            except ValueError:
+                # Try date-only ISO format
+                try:
+                    d = date.fromisoformat(v)
+                    return datetime.combine(d, datetime.min.time())
+                except ValueError:
+                    return v
+        return v
+
+
     @model_validator(mode='after')
     def validate_dates(self):
         """Validate date range."""
@@ -133,8 +160,9 @@ class BacktestCreate(SchemaBase):
             raise ValueError('Start date cannot be before 2000-01-01')
 
         return self
-    
+
     model_config = ConfigDict(
+        populate_by_name=True,  # Allow both field names and aliases
         json_schema_extra={
             "examples": [
                 {
@@ -159,7 +187,7 @@ class BacktestSummary(IDMixin, DateTimeMixin):
     """
     Schema for backtest summary information.
     """
-    
+
     ticker: str = Field(..., description="Stock ticker symbol")
     start_date: datetime = Field(..., description="Backtest start date")
     end_date: datetime = Field(..., description="Backtest end date")
@@ -167,7 +195,7 @@ class BacktestSummary(IDMixin, DateTimeMixin):
     initial_cash: float = Field(..., description="Initial capital")
     commission: float = Field(..., description="Commission rate")
     status: BacktestStatus = Field(..., description="Current backtest status")
-    
+
     # Performance summary (only available when completed)
     total_return: Optional[float] = Field(None, description="Total return percentage")
     sharpe_ratio: Optional[float] = Field(None, description="Sharpe ratio")
@@ -186,7 +214,7 @@ class TradeResult(SchemaBase):
     """
     Schema for individual trade results.
     """
-    
+
     date: datetime = Field(..., description="Trade execution date")
     side: str = Field(..., description="Trade side (buy/sell)")
     price: float = Field(..., description="Execution price")
@@ -211,7 +239,7 @@ class BacktestMetrics(SchemaBase):
     """
     Schema for backtest performance metrics.
     """
-    
+
     total_return: float = Field(..., description="Total return percentage")
     annualized_return: Optional[float] = Field(None, description="Annualized return percentage")
     sharpe_ratio: float = Field(..., description="Sharpe ratio")
@@ -221,7 +249,7 @@ class BacktestMetrics(SchemaBase):
     total_trades: int = Field(..., description="Total number of trades")
     winning_trades: int = Field(..., description="Number of winning trades")
     losing_trades: int = Field(..., description="Number of losing trades")
-    
+
     # Additional metrics
     volatility: Optional[float] = Field(None, description="Portfolio volatility")
     sortino_ratio: Optional[float] = Field(None, description="Sortino ratio")
@@ -233,7 +261,7 @@ class EquityCurvePoint(SchemaBase):
     """
     Schema for equity curve data points.
     """
-    
+
     date: datetime = Field(..., description="Date")
     equity: float = Field(..., description="Portfolio equity value")
     drawdown: float = Field(..., description="Drawdown percentage")
@@ -244,7 +272,7 @@ class BacktestResponse(IDMixin, DateTimeMixin):
     """
     Schema for detailed backtest results.
     """
-    
+
     # Basic info
     ticker: str = Field(..., description="Stock ticker symbol")
     start_date: datetime = Field(..., description="Backtest start date")
@@ -254,16 +282,16 @@ class BacktestResponse(IDMixin, DateTimeMixin):
     initial_cash: float = Field(..., description="Initial capital")
     commission: float = Field(..., description="Commission rate")
     status: BacktestStatus = Field(..., description="Backtest status")
-    
+
     # Results (only available when completed)
     metrics: Optional[BacktestMetrics] = Field(None, description="Performance metrics")
     trades: Optional[List[TradeResult]] = Field(None, description="List of executed trades")
     daily_positions: Optional[List[DailyPosition]] = Field(None, description="Daily position data")
     equity_curve: Optional[List[EquityCurvePoint]] = Field(None, description="Equity curve data")
-    
+
     # Error info (only available when failed)
     error_message: Optional[str] = Field(None, description="Error message if backtest failed")
-    
+
     model_config = ConfigDict(
         json_schema_extra={
             "examples": [
@@ -299,12 +327,12 @@ class BacktestRunRequest(SchemaBase):
     """
     Schema for running a backtest (if needed for separate endpoint).
     """
-    
+
     async_execution: bool = Field(
         default=True,
         description="Whether to run backtest asynchronously"
     )
-    
+
     notify_on_completion: bool = Field(
         default=False,
         description="Whether to send notification when completed"

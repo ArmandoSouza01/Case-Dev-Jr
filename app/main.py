@@ -46,11 +46,43 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 # Create FastAPI application
 app = FastAPI(
     title="Trading Backtest API",
-    description="Advanced Trading Backtesting API with FastAPI and Backtrader",
+    description="""
+    ## Advanced Trading Backtesting API with FastAPI and Backtrader
+
+    This API provides comprehensive functionality for backtesting trading strategies, managing financial data, and analyzing performance metrics.
+
+    ### Key Features:
+    * **Symbol Management**: Create, update, and manage financial symbols (stocks, ETFs, etc.)
+    * **Data Management**: Sync price data from Yahoo Finance and calculate technical indicators
+    * **Backtesting Engine**: Run backtests using various trading strategies (trend following, mean reversion, etc.)
+    * **Job Scheduling**: Automated data updates and system maintenance tasks
+    * **Data Quality**: Comprehensive data quality analysis and statistics
+
+    ### API Organization:
+    * **Health**: System health and status monitoring endpoints
+    * **Symbols**: Financial symbol management and validation
+    * **Data**: Price data synchronization, indicators, and quality metrics
+    * **Backtests**: Trading strategy backtesting and results analysis
+    * **Jobs**: Background job management and scheduling
+
+    ### Getting Started:
+    1. Use `/api/v1/symbols/` to manage financial symbols
+    2. Use `/api/v1/data/prices/sync` to synchronize price data
+    3. Use `/api/v1/backtests/run` to execute trading strategies
+    4. Use `/api/v1/backtests/{id}/results` to analyze performance
+    """,
     version="1.0.0",
     docs_url="/docs" if settings.ENVIRONMENT != "production" else None,
     redoc_url="/redoc" if settings.ENVIRONMENT != "production" else None,
     lifespan=lifespan,
+    contact={
+        "name": "Trading Backtest API Support",
+        "url": "https://github.com/yourrepo/trading-backtest-api",
+    },
+    license_info={
+        "name": "MIT",
+        "url": "https://opensource.org/licenses/MIT",
+    },
 )
 
 # Add middleware
@@ -73,13 +105,38 @@ if settings.ENABLE_METRICS:
     app.mount("/metrics", metrics_app)
 
 # Include routers
-app.include_router(health.router, prefix="/api/v1", tags=["health"])
-app.include_router(symbols.router, prefix="/api/v1", tags=["symbols"])
-app.include_router(data.router, prefix="/api/v1", tags=["data"])
+app.include_router(
+    health.router,
+    prefix="/api/v1",
+    tags=["🏥 Health"],
+    responses={404: {"description": "Not found"}}
+)
+app.include_router(
+    symbols.router,
+    prefix="/api/v1",
+    tags=["📊 Symbols"],
+    responses={404: {"description": "Symbol not found"}}
+)
+app.include_router(
+    data.router,
+    prefix="/api/v1",
+    tags=["💾 Data Management"],
+    responses={404: {"description": "Data not found"}}
+)
 # app.include_router(strategies.router, prefix="/api/v1", tags=["strategies"])
 # app.include_router(ml.router, prefix="/api/v1", tags=["machine-learning"])
-app.include_router(backtests.router, prefix="/api/v1", tags=["backtests"])
-app.include_router(jobs.router, prefix="/api/v1", tags=["jobs"])
+app.include_router(
+    backtests.router,
+    prefix="/api/v1",
+    tags=["🔄 Backtests"],
+    responses={404: {"description": "Backtest not found"}}
+)
+app.include_router(
+    jobs.router,
+    prefix="/api/v1",
+    tags=["⚙️ Jobs & Scheduling"],
+    responses={404: {"description": "Job not found"}}
+)
 
 
 @app.exception_handler(Exception)
@@ -99,10 +156,14 @@ async def global_exception_handler(request: Request, exc: Exception):
     )
 
 
-@app.get("/health")
+@app.get("/health", tags=["🏥 Health"], summary="Quick Health Check",
+         description="Simple health check endpoint for load balancers and monitoring systems.")
 async def health_check():
     """
-    Health check endpoint.
+    Quick health check endpoint for external monitoring.
+
+    Returns basic system status information including version and environment.
+    This endpoint is optimized for frequent calls from load balancers and monitoring tools.
     """
     return {
         "status": "healthy",
@@ -111,16 +172,27 @@ async def health_check():
     }
 
 
-@app.get("/")
+@app.get("/", tags=["📋 Info"], summary="API Information",
+         description="Root endpoint providing API overview and navigation links.")
 async def root():
     """
-    Root endpoint.
+    API root endpoint providing basic information and navigation.
+
+    Returns:
+    - API name and version
+    - Links to documentation
+    - Quick health check endpoint
+    - Environment information
+
+    This is typically the first endpoint users visit to understand the API structure.
     """
     return {
         "message": "Trading Backtest API",
         "version": app.version,
         "docs": "/docs",
         "health": "/health",
+        "api_base": "/api/v1",
+        "environment": settings.ENVIRONMENT,
     }
 
 

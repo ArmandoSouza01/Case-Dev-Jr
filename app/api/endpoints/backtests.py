@@ -19,7 +19,7 @@ from app.services.base import NotFoundError, BacktestServiceException
 from app.utils.logging import get_logger
 
 logger = get_logger(__name__)
-router = APIRouter()
+router = APIRouter(prefix="/backtests")
 
 
 @router.post("/run", response_model=BacktestResponse, status_code=status.HTTP_201_CREATED)
@@ -217,7 +217,8 @@ async def run_existing_backtest(
             await backtest_manager.backtest_repo.update(str(backtest_id), {'status': BacktestStatus.PENDING})
             background_tasks.add_task(backtest_manager.run_backtest_async, str(backtest_id))
 
-            return BacktestResponse.model_validate(backtest)
+            # Convert SQLAlchemy model to response schema
+            return backtest_manager._backtest_to_response(backtest)
         else:
             # Run synchronously
             result = await backtest_manager.run_backtest_async(str(backtest_id))

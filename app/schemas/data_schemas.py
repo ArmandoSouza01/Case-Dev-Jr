@@ -307,10 +307,16 @@ class DataSyncRequest(SchemaBase):
             "examples": [
                 {
                     "ticker": "AAPL",
-                    "startDate": "2023-01-01",
-                    "endDate": "2023-12-31",
+                    "start_date": "2024-01-01",
+                    "end_date": "2024-01-31",
                     "source": "yahoo_finance",
-                    "forceUpdate": False
+                    "force_update": False
+                },
+                {
+                    "ticker": "MSFT",
+                    "start_date": "2024-02-01",
+                    "end_date": "2024-02-29",
+                    "source": "yahoo_finance"
                 }
             ]
         }
@@ -379,9 +385,15 @@ class DataUpdateRequest(SchemaBase):
                 {
                     "ticker": "AAPL",
                     "indicators": ["SMA_20", "RSI_14", "MACD"],
-                    "startDate": "2023-01-01",
-                    "endDate": "2023-12-31",
+                    "start_date": "2024-01-01",
+                    "end_date": "2024-01-31",
                     "recalculate": False
+                },
+                {
+                    "ticker": "TSLA",
+                    "indicators": ["EMA_12", "EMA_26"],
+                    "start_date": "2024-01-01",
+                    "end_date": "2024-01-15"
                 }
             ]
         }
