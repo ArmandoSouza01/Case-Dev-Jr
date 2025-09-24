@@ -2,7 +2,7 @@
 Simplified data models following the original case schema.
 """
 from datetime import datetime
-from sqlalchemy import Column, String, DateTime, Numeric, Integer, ForeignKey, Index
+from sqlalchemy import Column, String, DateTime, Numeric, Integer, ForeignKey, Index, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
@@ -88,6 +88,7 @@ class Indicator(BaseModel):
     # Constraints
     __table_args__ = (
         Index('idx_indicator_symbol_date_name', 'symbol_id', 'date', 'name'),
+        UniqueConstraint('symbol_id', 'date', 'name', name='uq_indicator_symbol_date_name'),
     )
 
     def __repr__(self) -> str:

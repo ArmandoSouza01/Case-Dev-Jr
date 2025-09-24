@@ -1,87 +1,89 @@
-# 📊 Trading Backtest System - Sistema Completo de Backtesting
+# 📊 Trading Backtesting System API
 
-Sistema completo de backtesting de estratégias de trading desenvolvido com **FastAPI**, **PostgreSQL**, **Backtrader** e **Docker**.
+Sistema completo de backtesting para estratégias de trading, desenvolvido com **FastAPI**, **PostgreSQL**, **Backtrader** e **Docker**.
 
-## ✅ TODOS OS ENTREGÁVEIS IMPLEMENTADOS
+## 🎯 Visão Geral
 
-### 1. 📁 **Repositório com código-fonte, Dockerfile, docker-compose.yml e README detalhado**
-- ✅ Código-fonte completo em Python/FastAPI
-- ✅ Dockerfile otimizado para Python 3.11
-- ✅ docker-compose.yml com serviços app e postgres
-- ✅ README detalhado (este arquivo)
+Este projeto implementa uma API REST profissional para backtesting de estratégias de trading com foco no mercado brasileiro, incluindo:
 
-### 2. 🗄️ **Script de migrações (Alembic) e seed mínimo**
-- ✅ `scripts/run_migrations.py` - Executa migrações Alembic
-- ✅ `scripts/seed_data.py` - Popula banco com 20 símbolos iniciais
-- ✅ Alembic configurado com modelos SQLAlchemy
+- **6 Estratégias de Trading**: SMA Cross (50/200), Donchian Breakout, Momentum, Trend Following, Mean Reversion, ML Strategy
+- **Gerenciamento de Risco Completo**: ATR-based stop loss e regra de 1% de risco (conforme especificação do case)
+- **Dados de Mercado em Tempo Real**: Integração com Yahoo Finance para ações brasileiras (.SA) com 996+ registros históricos
+- **Visualizações Profissionais**: Jupyter notebooks com equity curve, drawdown, sinais de trade e distribuição de retornos
+- **Performance Completa**: Métricas de Sharpe, máximo drawdown, win rate, trades totais e mais
 
-### 3. 🔧 **Coleção de requests para testar a API**
-- ✅ `api_requests.http` - 20+ endpoints testáveis
-- ✅ Formato HTTP Client (VS Code, IntelliJ, Postman)
-- ✅ Cobertura completa de funcionalidades
+## 🚀 Tecnologias
 
-### 4. 📈 **Notebook/script de visualização**
-- ✅ `notebooks/backtest_analysis.ipynb` - Análise completa
-- ✅ Visualizações interativas com matplotlib/seaborn
-- ✅ 8 seções de análise: dados, preços, backtests, ML, comparações
+- **Backend**: FastAPI + SQLAlchemy 2.0 (async)
+- **Database**: PostgreSQL 15
+- **Trading Engine**: Backtrader com estratégias customizadas
+- **Data Source**: Yahoo Finance (yfinance 0.2.66)
+- **Containerização**: Docker + Docker Compose
+- **Visualização**: Jupyter Lab + Matplotlib + Plotly
+- **Testes**: Pytest com cobertura completa
+- **Risk Management**: ATR + 1% rule
 
-### 5. 🧪 **Testes automatizados e relatório de cobertura**
-- ✅ `tests/test_api.py` - Testes de endpoints
-- ✅ `tests/test_services.py` - Testes de serviços
-- ✅ `scripts/run_tests.py` - Execução com coverage
-- ✅ pytest configurado com relatório HTML
+## 📋 Pré-requisitos
 
-## 🚀 COMO EXECUTAR (Windows PowerShell)
-
-### Pré-requisitos
-- Docker Desktop instalado e rodando
+- Docker e Docker Compose
+- Python 3.11+ (para desenvolvimento local)
 - Git
 
-### Setup Completo - Comandos Passo a Passo
+## ⚡ Quick Start
 
-```powershell
-# 1. Clone o repositório (se necessário)
+### 1. Clone o repositório
+```bash
 git clone <repository-url>
-cd trading-backtest-system
-
-# 2. Limpar ambiente (se houver problemas anteriores)
-docker-compose down -v
-docker system prune -f
-
-# 3. Build dos containers
-docker-compose build
-
-# 4. Iniciar serviços
-docker-compose up -d
-
-# 5. Aguardar inicialização (IMPORTANTE!)
-Start-Sleep -Seconds 20
-
-# 6. Verificar se está funcionando
-docker-compose ps
-curl http://localhost:8000/health
-
-# 7. Executar migrações do banco
-docker-compose exec app python scripts/run_migrations.py
-
-# 8. Popular dados iniciais (20 símbolos)
-docker-compose exec app python scripts/seed_data.py
-
-# 9. Testar API
-curl http://localhost:8000/api/v1/health
-curl http://localhost:8000/api/v1/symbols/
+cd Projeto-Case-Dev-Jr
 ```
 
-### Verificação Rápida
-```powershell
-# Status dos containers
-docker-compose ps
+### 2. Inicie com Docker
+```bash
+docker-compose up --build
+```
 
-# Logs da aplicação
-docker-compose logs app
+### 3. Acesse os serviços
+- **API**: http://localhost:8000
+- **Swagger Docs**: http://localhost:8000/docs
+- **Jupyter Lab**: http://localhost:8888
+- **PostgreSQL**: localhost:5432
 
-# Logs do banco
-docker-compose logs postgres
+### 4. Teste a API
+```bash
+# Health check
+curl http://localhost:8000/health
+
+# Listar símbolos
+curl http://localhost:8000/symbols/
+
+# Criar backtest
+curl -X POST "http://localhost:8000/backtests/" \
+     -H "Content-Type: application/json" \
+     -d '{
+       "ticker": "PETR4.SA",
+       "start_date": "2021-01-01T00:00:00",
+       "end_date": "2024-12-31T00:00:00",
+       "strategy_type": "sma_cross",
+       "strategy_params": {"fast": 50, "slow": 200},
+       "initial_cash": 100000,
+       "commission": 0.001
+     }'
+```
+
+## 🏗️ Arquitetura
+
+```
+app/
+├── api/            # Endpoints da API
+├── models/         # Modelos SQLAlchemy
+├── schemas/        # Schemas Pydantic
+├── services/       # Lógica de negócio
+├── core/           # Configurações
+└── utils/          # Utilitários
+
+notebooks/          # Jupyter notebooks
+tests/              # Testes automatizados
+migrations/         # Migrações Alembic
 ```
 
 ## 🔧 TESTANDO OS ENTREGÁVEIS

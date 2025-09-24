@@ -29,6 +29,9 @@ class StrategyType(str, Enum):
     TREND_FOLLOWING = "trend_following"
     MEAN_REVERSION = "mean_reversion"
     ML_STRATEGY = "ml_strategy"
+    DONCHIAN_BREAKOUT = "donchian_breakout"
+    MOMENTUM = "momentum"
+    SMA_CROSS = "sma_cross"
 
 
 class TimeFrame(str, Enum):
@@ -117,15 +120,18 @@ class BacktestCreate(SchemaBase):
         """Validate date range."""
         if self.start_date >= self.end_date:
             raise ValueError('Start date must be before end date')
-        
+
         # Check if date range is reasonable (not too far in the past or future)
-        today = date.today()
-        if self.end_date > today:
+        today = datetime.now().date()
+        start_date = self.start_date.date() if hasattr(self.start_date, 'date') else self.start_date
+        end_date = self.end_date.date() if hasattr(self.end_date, 'date') else self.end_date
+
+        if end_date > today:
             raise ValueError('End date cannot be in the future')
-        
-        if self.start_date < date(2000, 1, 1):
+
+        if start_date < date(2000, 1, 1):
             raise ValueError('Start date cannot be before 2000-01-01')
-        
+
         return self
     
     model_config = ConfigDict(
@@ -194,7 +200,11 @@ class DailyPosition(SchemaBase):
     Schema for daily position data.
     """
 
-    test_field: str = Field(..., description="Test field")
+    date: datetime = Field(..., description="Position date")
+    position_size: int = Field(..., description="Position size (shares)")
+    cash: float = Field(..., description="Available cash")
+    equity: float = Field(..., description="Total equity")
+    drawdown: Optional[float] = Field(None, description="Current drawdown")
 
 
 class BacktestMetrics(SchemaBase):

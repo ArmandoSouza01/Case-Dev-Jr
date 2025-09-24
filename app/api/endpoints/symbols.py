@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_async_session
 from app.services.data_service import SymbolService
-from app.schemas.data_schemas import SymbolCreate, SymbolResponse
+from app.schemas.data_schemas import SymbolCreate, SymbolResponse, SymbolUpdate
 from app.schemas.base import SuccessResponse
 
 router = APIRouter(prefix="/symbols", tags=["symbols"])
@@ -76,7 +76,7 @@ async def create_symbol(
 @router.put("/{ticker}", response_model=SymbolResponse)
 async def update_symbol(
     ticker: str,
-    symbol_data: SymbolCreate,
+    symbol_data: SymbolUpdate,
     session: AsyncSession = Depends(get_async_session)
 ):
     """Update an existing symbol."""
@@ -88,7 +88,7 @@ async def update_symbol(
         raise HTTPException(status_code=404, detail=f"Symbol {ticker} not found")
     
     try:
-        updated_symbol = await symbol_service.update_symbol(ticker, symbol_data.model_dump(exclude_unset=True))
+        updated_symbol = await symbol_service.update_symbol(ticker, symbol_data)
         return updated_symbol
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

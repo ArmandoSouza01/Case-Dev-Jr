@@ -94,7 +94,7 @@ async def list_backtests(
         skip = (page - 1) * size
 
         # Get backtests (simplified - would implement filtering in repository)
-        backtests = await backtest_manager.backtest_repo.get_many(
+        backtests = await backtest_manager.backtest_repo.get_all(
             skip=skip, limit=size
         )
 

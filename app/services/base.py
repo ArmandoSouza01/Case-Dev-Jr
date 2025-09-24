@@ -107,19 +107,20 @@ class BaseRepository(ABC, Generic[T]):
     ) -> List[T]:
         """Get all entities with pagination and filters."""
         try:
+            from sqlalchemy import select
             model_class = self.get_model_class()
-            query = self.db.query(model_class)
-            
+            query = select(model_class)
+
             # Apply filters
             if filters:
                 for key, value in filters.items():
                     if hasattr(model_class, key):
-                        query = query.filter(getattr(model_class, key) == value)
-            
+                        query = query.where(getattr(model_class, key) == value)
+
             # Apply pagination
             query = query.offset(skip).limit(limit)
-            result = await query.all()
-            return result
+            result = await self.db.execute(query)
+            return result.scalars().all()
         except Exception as e:
             self.logger.error(f"Error getting all {self.get_model_class().__name__}: {e}")
             raise ServiceException(f"Failed to get entities: {e}")
@@ -132,8 +133,10 @@ class BaseRepository(ABC, Generic[T]):
             # Convert Pydantic model to dict
             if hasattr(obj_in, 'model_dump'):
                 obj_data = obj_in.model_dump()
-            else:
+            elif hasattr(obj_in, 'dict'):
                 obj_data = obj_in.dict()
+            else:
+                obj_data = dict(obj_in)
             
             db_obj = model_class(**obj_data)
             self.db.add(db_obj)
@@ -155,8 +158,10 @@ class BaseRepository(ABC, Generic[T]):
             # Convert Pydantic model to dict
             if hasattr(obj_in, 'model_dump'):
                 obj_data = obj_in.model_dump(exclude_unset=True)
-            else:
+            elif hasattr(obj_in, 'dict'):
                 obj_data = obj_in.dict(exclude_unset=True)
+            else:
+                obj_data = dict(obj_in)
             
             for field, value in obj_data.items():
                 setattr(db_obj, field, value)

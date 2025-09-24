@@ -13,7 +13,7 @@ from app.services.base import ServiceException
 from app.utils.logging import get_logger
 
 logger = get_logger(__name__)
-router = APIRouter()
+router = APIRouter(prefix="/jobs")
 
 
 @router.get("/scheduler/status")

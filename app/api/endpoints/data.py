@@ -106,7 +106,7 @@ async def sync_price_data(
     except Exception as e:
         logger.error("Error syncing price data", error=e)
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                          detail="Failed to sync price data")
+                          detail=f"Failed to sync price data: {str(e)}")
 
 
 @router.post("/indicators/calculate", response_model=dict)

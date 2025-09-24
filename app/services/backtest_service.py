@@ -113,12 +113,19 @@ class BacktraderStrategy(bt.Strategy):
     def _init_strategy_indicators(self):
         """Initialize indicators based on strategy type and parameters."""
         strategy_params = self.params.strategy_params
-        
+
         if self.params.strategy_type == 'trend_following':
-            # SMA Crossover strategy
+            # SMA Crossover strategy - adjust periods to available data
             fast_period = strategy_params.get('fast', 10)
             slow_period = strategy_params.get('slow', 30)
-            
+
+            # Reduce periods if not enough data available
+            if slow_period >= len(self.data):
+                slow_period = max(5, len(self.data) // 3)
+                fast_period = max(3, slow_period // 2)
+            elif fast_period >= len(self.data):
+                fast_period = max(3, len(self.data) // 4)
+
             self.sma_fast = bt.indicators.SimpleMovingAverage(
                 self.data.close, period=fast_period
             )
@@ -131,33 +138,80 @@ class BacktraderStrategy(bt.Strategy):
             # Bollinger Bands mean reversion
             period = strategy_params.get('period', 20)
             std_mult = strategy_params.get('std_multiplier', 2.0)
-            
+
+            # Adjust period if not enough data available
+            if period >= len(self.data):
+                period = max(5, len(self.data) // 2)
+
             self.bb = bt.indicators.BollingerBands(
                 self.data.close, period=period, devfactor=std_mult
             )
             
         elif self.params.strategy_type == 'ml_strategy':
             # ML-based strategy (simplified)
+            sma_period = min(20, len(self.data) // 2) if len(self.data) > 20 else max(5, len(self.data) // 3)
+            rsi_period = min(14, len(self.data) // 3) if len(self.data) > 14 else max(3, len(self.data) // 4)
+
             self.sma = bt.indicators.SimpleMovingAverage(
-                self.data.close, period=20
+                self.data.close, period=sma_period
             )
-            self.rsi = bt.indicators.RSI(self.data.close, period=14)
+            self.rsi = bt.indicators.RSI(self.data.close, period=rsi_period)
+
+        elif self.params.strategy_type == 'donchian_breakout':
+            # Donchian Channel Breakout
+            period = strategy_params.get('period', 20)
+            period = min(period, len(self.data) // 2) if len(self.data) > period else max(5, len(self.data) // 3)
+
+            self.donchian_high = bt.indicators.Highest(self.data.high, period=period)
+            self.donchian_low = bt.indicators.Lowest(self.data.low, period=period)
+
+        elif self.params.strategy_type == 'momentum':
+            # Momentum strategy based on cumulative returns
+            lookback = strategy_params.get('lookback', 60)
+            lookback = min(lookback, len(self.data) // 2) if len(self.data) > lookback else max(5, len(self.data) // 3)
+
+            self.momentum = bt.indicators.Momentum(self.data.close, period=lookback)
+            self.momentum_sma = bt.indicators.SimpleMovingAverage(self.momentum, period=5)
+
+        elif self.params.strategy_type == 'sma_cross':
+            # SMA Cross strategy (case specific)
+            fast = strategy_params.get('fast', 50)
+            slow = strategy_params.get('slow', 200)
+
+            # Adjust periods for available data
+            if slow >= len(self.data):
+                slow = max(20, len(self.data) // 2)
+                fast = max(10, slow // 2)
+            elif fast >= len(self.data):
+                fast = max(5, len(self.data) // 4)
+
+            self.sma_fast = bt.indicators.SimpleMovingAverage(self.data.close, period=fast)
+            self.sma_slow = bt.indicators.SimpleMovingAverage(self.data.close, period=slow)
+            self.crossover = bt.indicators.CrossOver(self.sma_fast, self.sma_slow)
         
         # Common indicators for risk management
-        self.atr = bt.indicators.AverageTrueRange(self.data, period=14)
+        atr_period = min(14, len(self.data) // 3) if len(self.data) > 14 else max(3, len(self.data) // 4)
+        self.atr = bt.indicators.AverageTrueRange(self.data, period=atr_period)
     
     def next(self):
         """Main strategy logic called for each bar."""
         # Record daily portfolio data
         self._record_daily_data()
-        
+
         # Cancel pending orders if any
         if self.order:
             return
-        
+
+        # Check ATR-based stop loss if we have a position
+        if self.position and hasattr(self, 'stop_loss_price'):
+            current_price = self.data.close[0]
+            if current_price <= self.stop_loss_price:
+                self.order = self.sell(size=self.position.size)
+                return
+
         # Generate signals based on strategy type
         signal = self._generate_signal()
-        
+
         # Execute trades based on signals
         if signal == 'BUY' and not self.position:
             self._execute_buy()
@@ -186,39 +240,72 @@ class BacktraderStrategy(bt.Strategy):
             # Simplified ML strategy (would use actual ML model in production)
             rsi_oversold = strategy_params.get('rsi_oversold', 30)
             rsi_overbought = strategy_params.get('rsi_overbought', 70)
-            
+
             if self.rsi[0] < rsi_oversold and self.data.close[0] > self.sma[0]:
                 return 'BUY'
             elif self.rsi[0] > rsi_overbought:
+                return 'SELL'
+
+        elif self.params.strategy_type == 'donchian_breakout':
+            # Donchian Breakout signals
+            if self.data.close[0] > self.donchian_high[-1]:  # Breakout above high
+                return 'BUY'
+            elif self.data.close[0] < self.donchian_low[-1]:  # Breakout below low
+                return 'SELL'
+
+        elif self.params.strategy_type == 'momentum':
+            # Momentum signals
+            threshold = strategy_params.get('threshold', 0.0)
+
+            if self.momentum[0] > threshold and self.momentum[0] > self.momentum_sma[0]:
+                return 'BUY'
+            elif self.momentum[0] < -threshold and self.momentum[0] < self.momentum_sma[0]:
+                return 'SELL'
+
+        elif self.params.strategy_type == 'sma_cross':
+            # SMA Crossover signals (case specific)
+            if self.crossover[0] > 0:  # Fast SMA crosses above slow SMA
+                return 'BUY'
+            elif self.crossover[0] < 0:  # Fast SMA crosses below slow SMA
                 return 'SELL'
         
         return None
     
     def _execute_buy(self):
-        """Execute buy order with position sizing."""
-        # Calculate position size based on available cash and risk management
+        """Execute buy order with ATR-based position sizing and 1% risk management."""
         cash = self.broker.get_cash()
         price = self.data.close[0]
-        
-        # Calculate stop loss price
-        stop_loss_price = price * (1 - self.params.stop_loss_pct)
-        
-        # Position sizing: risk 1% of portfolio per trade
         portfolio_value = self.broker.get_value()
-        risk_amount = portfolio_value * 0.01  # 1% risk
+
+        # ATR-based stop loss (2x ATR below entry price)
+        atr_multiplier = self.params.strategy_params.get('atr_stop_multiplier', 2.0)
+        atr_value = self.atr[0] if len(self.atr) > 0 else price * 0.02
+        stop_loss_price = price - (atr_value * atr_multiplier)
+
+        # 1% risk management rule from case requirements
+        risk_amount = portfolio_value * 0.01  # Risk exactly 1% of total capital
         risk_per_share = price - stop_loss_price
-        
+
         if risk_per_share > 0:
-            size = min(
-                int(risk_amount / risk_per_share),
-                int(cash * self.params.position_size_pct / price)
-            )
+            # Calculate position size to limit loss to 1% of portfolio
+            size_by_risk = int(risk_amount / risk_per_share)
+
+            # Also respect available cash limit
+            max_size_by_cash = int(cash * self.params.position_size_pct / price)
+
+            # Take the smaller of the two
+            size = min(size_by_risk, max_size_by_cash)
         else:
+            # Fallback if risk calculation fails
             size = int(cash * self.params.position_size_pct / price)
-        
+
+        # Minimum position size
+        size = max(1, size) if cash > price else 0
+
         if size > 0:
             self.order = self.buy(size=size)
             self.entry_price = price
+            self.stop_loss_price = stop_loss_price
     
     def _execute_sell(self):
         """Execute sell order."""
@@ -632,6 +719,27 @@ class BacktestManager(BaseService):
         self.result_calculator = ResultCalculator(db_session)
         self.symbol_service = SymbolService(db_session)
 
+    def _backtest_to_response(self, backtest: Backtest) -> BacktestResponse:
+        """Convert SQLAlchemy Backtest to BacktestResponse schema."""
+        return BacktestResponse(
+            id=backtest.id,
+            created_at=backtest.created_at,
+            updated_at=backtest.updated_at,
+            ticker=backtest.ticker,
+            start_date=backtest.start_date,
+            end_date=backtest.end_date,
+            strategy_type=backtest.strategy_type,
+            strategy_params=backtest.strategy_params_json or {},
+            initial_cash=float(backtest.initial_cash),
+            commission=float(backtest.commission),
+            status=backtest.status,
+            metrics=None,  # Will be populated for completed backtests
+            trades=None,
+            daily_positions=None,
+            equity_curve=None,
+            error_message=None
+        )
+
     async def create_backtest(self, backtest_data: BacktestCreate) -> BacktestResponse:
         """Create a new backtest."""
         try:
@@ -644,13 +752,23 @@ class BacktestManager(BaseService):
             backtest_dict = backtest_data.model_dump()
             backtest_dict['status'] = BacktestStatus.PENDING
 
+            # Map strategy_params to strategy_params_json for SQLAlchemy model
+            if 'strategy_params' in backtest_dict:
+                backtest_dict['strategy_params_json'] = backtest_dict.pop('strategy_params')
+
+            # Remove fields that don't exist in the SQLAlchemy model
+            allowed_fields = {'ticker', 'start_date', 'end_date', 'strategy_type',
+                            'strategy_params_json', 'initial_cash', 'commission', 'status'}
+            backtest_dict = {k: v for k, v in backtest_dict.items() if k in allowed_fields}
+
             backtest = await self.backtest_repo.create(backtest_dict)
 
             self.log_info("Backtest created",
                          backtest_id=backtest.id,
                          ticker=backtest_data.ticker)
 
-            return BacktestResponse.model_validate(backtest)
+            # Convert SQLAlchemy object to response schema
+            return self._backtest_to_response(backtest)
 
         except NotFoundError:
             raise

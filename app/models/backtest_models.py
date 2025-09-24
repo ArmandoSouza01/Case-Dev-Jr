@@ -23,6 +23,9 @@ class StrategyType(str, enum.Enum):
     TREND_FOLLOWING = "trend_following"
     MEAN_REVERSION = "mean_reversion"
     ML_STRATEGY = "ml_strategy"
+    DONCHIAN_BREAKOUT = "donchian_breakout"
+    MOMENTUM = "momentum"
+    SMA_CROSS = "sma_cross"
 
 
 class Backtest(BaseModel):
@@ -125,6 +128,9 @@ class Metric(BaseModel):
     max_drawdown = Column(Numeric(precision=8, scale=4), nullable=True, comment="Maximum drawdown")
     win_rate = Column(Numeric(precision=8, scale=4), nullable=True, comment="Win rate")
     avg_trade_return = Column(Numeric(precision=8, scale=4), nullable=True, comment="Average trade return")
+    total_trades = Column(Integer, nullable=True, default=0, comment="Total number of trades")
+    winning_trades = Column(Integer, nullable=True, default=0, comment="Number of winning trades")
+    losing_trades = Column(Integer, nullable=True, default=0, comment="Number of losing trades")
 
     # Relationships
     backtest = relationship("Backtest", back_populates="metrics")

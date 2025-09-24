@@ -401,25 +401,17 @@ class SymbolService(BaseService):
             if not symbol:
                 raise NotFoundError(f"Symbol {ticker} not found")
 
-            # Update fields
-            if symbol_data.name is not None:
-                symbol.name = symbol_data.name
-            if symbol_data.exchange is not None:
-                symbol.exchange = symbol_data.exchange
-            if symbol_data.currency is not None:
-                symbol.currency = symbol_data.currency
-
-            # Save changes
-            await self.symbol_repo.update(symbol)
+            # Save changes using repository update method
+            updated_symbol = await self.symbol_repo.update(str(symbol.id), symbol_data)
 
             return SymbolResponse(
-                id=str(symbol.id),
-                ticker=symbol.ticker,
-                name=symbol.name,
-                exchange=symbol.exchange,
-                currency=symbol.currency,
-                created_at=symbol.created_at,
-                updated_at=symbol.updated_at
+                id=str(updated_symbol.id),
+                ticker=updated_symbol.ticker,
+                name=updated_symbol.name,
+                exchange=updated_symbol.exchange,
+                currency=updated_symbol.currency,
+                created_at=updated_symbol.created_at,
+                updated_at=updated_symbol.updated_at
             )
         except NotFoundError:
             raise
@@ -448,13 +440,17 @@ class SymbolService(BaseService):
             raise DataServiceException(f"Failed to delete symbol: {e}")
 
     async def _validate_ticker_with_yahoo(self, ticker: str) -> bool:
-        """Validate ticker with Yahoo Finance."""
+        """Validate ticker with Yahoo Finance by trying to download recent data."""
         try:
-            # Use the YahooFinanceService to validate
-            ticker_info = await self.yf_service.get_ticker_info(ticker)
-            return ticker_info is not None and len(ticker_info) > 0
+            from datetime import date, timedelta
+            # Try to get 1 day of recent data
+            end_date = date.today()
+            start_date = end_date - timedelta(days=5)
+
+            data = await self.yf_service.download_price_data(ticker, start_date, end_date)
+            return not data.empty
         except Exception as e:
-            self.log_error("Failed to validate ticker with Yahoo", error=e, ticker=ticker)
+            self.log_warning("Ticker validation failed", error=e, ticker=ticker)
             return False
 
     async def get_sectors(self) -> List[str]:
