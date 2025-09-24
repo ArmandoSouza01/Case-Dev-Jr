@@ -13,31 +13,16 @@ from app.schemas.backtest_schemas import BacktestCreate, BacktestStatus
 
 
 @pytest.fixture
-async def test_app(override_get_session):
-    """Create test app with overridden dependencies."""
-    app.dependency_overrides[get_async_session] = override_get_session
-    yield app
-    app.dependency_overrides.clear()
-
-
-@pytest.fixture
-async def client(test_app):
-    """Create test client."""
-    async with AsyncClient(app=test_app, base_url="http://test") as ac:
-        yield ac
-
-
-@pytest.fixture
 def sample_backtest_request():
     """Sample backtest request data."""
     return {
         "ticker": "AAPL",
         "startDate": "2023-01-01",
-        "endDate": "2023-03-31",
+        "endDate": "2023-03-01",  # Reduced to match our mock data
         "strategyType": "trend_following",
         "strategyParams": {
-            "fast": 10,
-            "slow": 30
+            "fast": 5,  # Reduced parameters for shorter test period
+            "slow": 15
         },
         "initialCash": 100000.0,
         "commission": 0.001,
@@ -49,18 +34,28 @@ class TestBacktestEndpoints:
     """Test backtest API endpoints."""
 
     @pytest.mark.asyncio
-    async def test_run_backtest_success(self, client, sample_backtest_request):
+    async def test_run_backtest_success(self, client, sample_backtest_request, test_session, mock_price_data):
         """Test successful backtest creation and execution."""
-        # First create a symbol
-        symbol_data = {
-            "ticker": "AAPL",
-            "name": "Apple Inc",
-            "exchange": "NASDAQ",
-            "currency": "USD"
-        }
+        from app.models.data_models import Symbol, Price
 
-        symbol_response = await client.post("/api/v1/data/symbols", json=symbol_data)
-        # Note: This might fail due to missing symbol, but we test the endpoint structure
+        # First create a symbol in database
+        symbol = Symbol(
+            ticker="AAPL",
+            name="Apple Inc",
+            exchange="NASDAQ",
+            currency="USD"
+        )
+        test_session.add(symbol)
+        await test_session.commit()
+
+        # Add price data to database
+        for price_data in mock_price_data:
+            price = Price(
+                symbol_id=symbol.id,
+                **price_data
+            )
+            test_session.add(price)
+        await test_session.commit()
 
         # Test backtest creation with async execution
         response = await client.post(
@@ -68,10 +63,10 @@ class TestBacktestEndpoints:
             json=sample_backtest_request
         )
 
-        # Should return 201 even if execution fails due to missing data
-        # The important thing is that the endpoint structure is correct
+        # Should return 201 now that we have data
         print(f"Response status: {response.status_code}")
         print(f"Response data: {response.json()}")
+        assert response.status_code == 201
 
     @pytest.mark.asyncio
     async def test_run_backtest_validation_error(self, client):

@@ -9,13 +9,14 @@ import numpy as np
 import pandas as pd
 
 import backtrader as bt
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.backtest_models import Backtest, Trade, DailyPosition, Metric
 from app.schemas.backtest_schemas import (
     BacktestCreate, BacktestResponse, BacktestStatus, BacktestMetrics,
     TradeResult, DailyPosition as DailyPositionSchema, EquityCurvePoint
 )
+from app.schemas.data_schemas import DataSyncRequest
 from app.services.base import (
     BaseService, BaseRepository, BacktestServiceException, NotFoundError
 )
@@ -359,7 +360,7 @@ class BacktestEngine(BaseService):
     Core backtesting engine using Backtrader.
     """
     
-    def __init__(self, db_session: Optional[Session] = None):
+    def __init__(self, db_session: Optional[AsyncSession] = None):
         super().__init__(db_session)
         self.price_service = PriceService(db_session)
     
@@ -380,10 +381,29 @@ class BacktestEngine(BaseService):
                 backtest_config.start_date,
                 backtest_config.end_date
             )
-            
+
+            # Fallback: if no price data, try to sync from Yahoo Finance then re-fetch
+            if not price_data:
+                try:
+                    await self.price_service.sync_price_data(
+                        DataSyncRequest(
+                            ticker=backtest_config.ticker,
+                            start_date=backtest_config.start_date,
+                            end_date=backtest_config.end_date
+                        )
+                    )
+                    price_data = await self.price_service.get_price_data(
+                        backtest_config.ticker,
+                        backtest_config.start_date,
+                        backtest_config.end_date
+                    )
+                except Exception:
+                    # Ignore sync errors here; will raise generic no data error below if still empty
+                    pass
+
             if not price_data:
                 raise BacktestServiceException("No price data available for backtest")
-            
+
             # Convert to pandas DataFrame
             df = pd.DataFrame([
                 {
@@ -479,7 +499,7 @@ class ResultCalculator(BaseService):
     Service for calculating backtest performance metrics.
     """
 
-    def __init__(self, db_session: Optional[Session] = None):
+    def __init__(self, db_session: Optional[AsyncSession] = None):
         super().__init__(db_session)
 
     def calculate_metrics(
@@ -716,8 +736,9 @@ class BacktestManager(BaseService):
     Service for managing backtest lifecycle.
     """
 
-    def __init__(self, db_session: Optional[Session] = None):
+    def __init__(self, db_session: Optional[AsyncSession] = None):
         super().__init__(db_session)
+        self.session = db_session  # For backward compatibility with tests
         self.backtest_repo = BacktestRepository(db_session)
         self.trade_repo = TradeRepository(db_session)
         self.position_repo = DailyPositionRepository(db_session)
@@ -747,16 +768,24 @@ class BacktestManager(BaseService):
             error_message=None
         )
 
-    async def create_backtest(self, backtest_data: BacktestCreate) -> BacktestResponse:
+    async def create_backtest(self, backtest_data) -> BacktestResponse:
         """Create a new backtest."""
         try:
-            # Validate symbol exists
-            symbol = await self.symbol_service.get_symbol_by_ticker(backtest_data.ticker)
-            if not symbol:
-                raise NotFoundError(f"Symbol {backtest_data.ticker} not found")
+            # Normalize input to BacktestCreate first to trigger Pydantic validations
+            if isinstance(backtest_data, dict):
+                backtest_obj = BacktestCreate(**backtest_data)
+            else:
+                backtest_obj = backtest_data
 
-            # Create backtest record
-            backtest_dict = backtest_data.model_dump()
+            ticker = backtest_obj.ticker
+            backtest_dict = backtest_obj.model_dump()
+
+            # Validate that the symbol exists before creating the backtest
+            existing_symbol = await self.symbol_service.get_symbol_by_ticker(ticker)
+            if not existing_symbol:
+                raise NotFoundError(f"Symbol {ticker} not found")
+
+            # Set status
             backtest_dict['status'] = BacktestStatus.PENDING
 
             # Map strategy_params to strategy_params_json for SQLAlchemy model
@@ -772,7 +801,7 @@ class BacktestManager(BaseService):
 
             self.log_info("Backtest created",
                          backtest_id=backtest.id,
-                         ticker=backtest_data.ticker)
+                         ticker=ticker)
 
             # Convert SQLAlchemy object to response schema
             return self._backtest_to_response(backtest)
@@ -1032,3 +1061,38 @@ class BacktestManager(BaseService):
         else:
             # For unknown errors, provide the original message with context
             return f"Backtest execution failed ({error_type}): {error_str}"
+
+    async def get_backtest_by_id(self, backtest_id: str):
+        """Get backtest by ID."""
+        backtest = await self.backtest_repo.get_by_id(backtest_id)
+        if not backtest:
+            raise NotFoundError(f"Backtest {backtest_id} not found")
+        return backtest
+
+    async def update_backtest_status(self, backtest_id: str, status):
+        """Update backtest status."""
+        return await self.backtest_repo.update(backtest_id, {'status': status})
+
+    async def list_backtests(self, page: int = 1, size: int = 10, **filters):
+        """List backtests with pagination."""
+        skip = (page - 1) * size
+        backtests = await self.backtest_repo.get_all(skip=skip, limit=size)
+        total = await self.backtest_repo.count()
+
+        return {
+            "data": backtests,
+            "meta": {
+                "page": page,
+                "size": size,
+                "total": total,
+                "pages": (total + size - 1) // size
+            }
+        }
+
+    async def delete_backtest(self, backtest_id: str):
+        """Soft delete a backtest."""
+        return await self.backtest_repo.delete(backtest_id)
+
+
+# Alias for backward compatibility with tests
+BacktestService = BacktestManager

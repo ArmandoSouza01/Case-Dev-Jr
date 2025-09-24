@@ -7,7 +7,7 @@ import pandas as pd
 import numpy as np
 from datetime import datetime, timedelta
 
-from app.strategies.base import BaseStrategy, RiskManagement, TestStrategy
+from app.strategies.base import BaseStrategy, RiskManagement, SimpleTestStrategy
 from app.strategies.trend_following import (
     SMACrossStrategy, BreakoutStrategy, MomentumStrategy, DonchianStrategy
 )
@@ -96,7 +96,7 @@ class TestBaseStrategy:
         cerebro = bt.Cerebro()
         data_feed = bt.feeds.PandasData(dataname=sample_data)
         cerebro.adddata(data_feed)
-        cerebro.addstrategy(TestStrategy)
+        cerebro.addstrategy(SimpleTestStrategy)
 
         # Test that strategy can be added without errors
         strategies = cerebro.runstrat()
@@ -111,7 +111,7 @@ class TestBaseStrategy:
         cerebro.adddata(data_feed)
 
         cerebro.addstrategy(
-            TestStrategy,
+            SimpleTestStrategy,
             risk_percent=0.01,
             atr_period=14,
             atr_multiplier=2.0

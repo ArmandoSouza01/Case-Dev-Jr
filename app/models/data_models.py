@@ -23,8 +23,8 @@ class Symbol(BaseModel):
     currency = Column(String(10), nullable=False, default="USD", comment="Trading currency")
 
     # Relationships
-    prices = relationship("Price", back_populates="symbol", cascade="all, delete-orphan")
-    indicators = relationship("Indicator", back_populates="symbol", cascade="all, delete-orphan")
+    prices = relationship("Price", back_populates="symbol", cascade="all, delete-orphan", lazy="selectin")
+    indicators = relationship("Indicator", back_populates="symbol", cascade="all, delete-orphan", lazy="selectin")
 
     def __repr__(self) -> str:
         return f"<Symbol(ticker={self.ticker})>"
@@ -52,7 +52,7 @@ class Price(BaseModel):
     volume = Column(Integer, nullable=True, default=0, comment="Trading volume")
 
     # Relationships
-    symbol = relationship("Symbol", back_populates="prices")
+    symbol = relationship("Symbol", back_populates="prices", lazy="selectin")
 
     # Constraints
     __table_args__ = (
@@ -83,7 +83,7 @@ class Indicator(BaseModel):
     params_hash = Column(String(32), nullable=True, comment="MD5 hash of parameters")
 
     # Relationships
-    symbol = relationship("Symbol", back_populates="indicators")
+    symbol = relationship("Symbol", back_populates="indicators", lazy="selectin")
 
     # Constraints
     __table_args__ = (

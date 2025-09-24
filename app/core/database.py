@@ -3,7 +3,7 @@ Database configuration and connection management.
 """
 import asyncio
 from typing import AsyncGenerator
-from sqlalchemy import create_engine, MetaData
+from sqlalchemy import create_engine, MetaData, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 from sqlalchemy.orm import sessionmaker
 import structlog
@@ -11,6 +11,18 @@ import structlog
 from app.core.config import settings
 
 logger = structlog.get_logger(__name__)
+
+
+def get_database_url() -> str:
+    """Get the database URL from settings."""
+    return str(settings.DATABASE_URL)
+
+
+class DatabaseManager:
+    """Database manager for health checks and operations."""
+
+    def __init__(self):
+        self.logger = logger
 
 # Import Base from models
 from app.models.base import Base
@@ -29,13 +41,14 @@ sync_engine = create_engine(
 )
 
 # Async engine for application use
+from sqlalchemy.pool import NullPool
 async_database_url = settings.DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://")
 engine = create_async_engine(
     async_database_url,
     pool_pre_ping=True,
     pool_recycle=300,
-    pool_size=10,
-    max_overflow=20,
+    # Use NullPool to avoid cross-event-loop connection reuse in tests/TestClient
+    poolclass=NullPool,
     echo=settings.DEBUG,
 )
 
@@ -122,7 +135,7 @@ async def check_database_connection():
     """
     try:
         async with AsyncSessionLocal() as session:
-            await session.execute("SELECT 1")
+            await session.execute(text("SELECT 1"))
         logger.info("Database connection successful")
         return True
     except Exception as e:
@@ -150,7 +163,8 @@ class DatabaseManager:
         Execute raw SQL query.
         """
         async with AsyncSessionLocal() as session:
-            result = await session.execute(query, params or {})
+            stmt = text(query) if isinstance(query, str) else query
+            result = await session.execute(stmt, params or {})
             await session.commit()
             return result
     

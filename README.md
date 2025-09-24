@@ -273,6 +273,56 @@ Após executar o seed, você pode:
 - ✅ Usar o notebook de visualização
 - ✅ Não precisa inserir dados manualmente
 
+## 🧪 EXECUTAR TESTES (COBERTURA ≥70%)
+
+O sistema possui **suite completa de testes** com **pytest** e **cobertura ≥70%** dos módulos core:
+
+### Opção 1: Script automático (Recomendado)
+```bash
+# Linux/Mac
+./scripts/run_tests_docker.sh --html
+
+# Windows
+scripts\run_tests_docker.bat --html
+```
+
+### Opção 2: Via Docker diretamente
+```bash
+# Executar testes com cobertura
+docker-compose exec app python -m pytest --cov=app --cov-report=html:htmlcov --cov-fail-under=70
+
+# Apenas testes rápidos
+docker-compose exec app python -m pytest -m "not slow" --cov=app
+
+# Testes verbosos com cobertura detalhada
+docker-compose exec app python -m pytest -v --cov=app --cov-report=term-missing
+```
+
+### 📊 Tipos de teste incluídos:
+- **✅ Testes de Database** - Operações CRUD, transações, relacionamentos
+- **✅ Testes de Models** - Validação, constraints, enums
+- **✅ Testes de Services** - Lógica de negócio, error handling
+- **✅ Testes de API** - Endpoints, validação, paginação
+- **✅ Testes de Integration** - Fluxos completos E2E
+
+### 🎯 Métricas de cobertura:
+- **≥70% cobertura obrigatória** nos módulos core
+- **Relatório HTML** detalhado em `htmlcov/index.html`
+- **Relatório XML** para CI/CD
+- **Falha automática** se cobertura < 70%
+
+### 💡 Executar testes específicos:
+```bash
+# Apenas testes de database
+docker-compose exec app python -m pytest tests/test_core/test_database.py -v
+
+# Apenas testes de API
+docker-compose exec app python -m pytest tests/test_api/ -v
+
+# Apenas testes rápidos
+docker-compose exec app python -m pytest -m "not slow"
+```
+
 ## 🎉 STATUS FINAL
 
 **✅ TODOS OS 5 ENTREGÁVEIS OBRIGATÓRIOS IMPLEMENTADOS COM SUCESSO!**

@@ -195,10 +195,11 @@ class MLFilterParams(SchemaBase):
     Parameters for Machine Learning Filter strategy.
     """
     
-    model_type: MLModelType = Field(
+    ml_model_type: MLModelType = Field(
         ...,
         description="Type of ML model to use",
-        examples=["logistic_regression", "random_forest"]
+        examples=["logistic_regression", "random_forest"],
+        alias="model_type"
     )
     
     features: List[TechnicalIndicator] = Field(
@@ -242,13 +243,14 @@ class MLFilterParams(SchemaBase):
     )
     
     # Model-specific parameters
-    model_params: Optional[Dict[str, Any]] = Field(
+    ml_model_params: Optional[Dict[str, Any]] = Field(
         default_factory=dict,
         description="Model-specific hyperparameters",
         examples=[
             {"C": 1.0, "max_iter": 1000},  # Logistic Regression
             {"n_estimators": 100, "max_depth": 10}  # Random Forest
-        ]
+        ],
+        alias="model_params"
     )
     
     @field_validator('features')

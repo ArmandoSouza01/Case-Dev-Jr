@@ -60,6 +60,10 @@ class ValidationException(ServiceException):
     pass
 
 
+# Alias for backward compatibility
+ValidationError = ValidationException
+
+
 class NotFoundError(ServiceException):
     """Exception for resource not found errors."""
     pass
@@ -124,12 +128,30 @@ class BaseRepository(ABC, Generic[T]):
         except Exception as e:
             self.logger.error(f"Error getting all {self.get_model_class().__name__}: {e}")
             raise ServiceException(f"Failed to get entities: {e}")
-    
+
+    async def count(self, filters: Optional[Dict[str, Any]] = None) -> int:
+        """Count entities with optional filters."""
+        try:
+            from sqlalchemy import select, func
+            model_class = self.get_model_class()
+            query = select(func.count()).select_from(model_class)
+
+            if filters:
+                for key, value in filters.items():
+                    if hasattr(model_class, key):
+                        query = query.where(getattr(model_class, key) == value)
+
+            result = await self.db.execute(query)
+            return int(result.scalar() or 0)
+        except Exception as e:
+            self.logger.error(f"Error counting {self.get_model_class().__name__}: {e}")
+            raise ServiceException(f"Failed to count entities: {e}")
+
     async def create(self, obj_in: CreateSchemaType) -> T:
         """Create new entity."""
         try:
             model_class = self.get_model_class()
-            
+
             # Convert Pydantic model to dict
             if hasattr(obj_in, 'model_dump'):
                 obj_data = obj_in.model_dump()
@@ -137,7 +159,7 @@ class BaseRepository(ABC, Generic[T]):
                 obj_data = obj_in.dict()
             else:
                 obj_data = dict(obj_in)
-            
+
             db_obj = model_class(**obj_data)
             self.db.add(db_obj)
             await self.db.commit()
@@ -147,14 +169,14 @@ class BaseRepository(ABC, Generic[T]):
             await self.db.rollback()
             self.logger.error(f"Error creating {self.get_model_class().__name__}: {e}")
             raise ServiceException(f"Failed to create entity: {e}")
-    
+
     async def update(self, id: UUID, obj_in: UpdateSchemaType) -> Optional[T]:
         """Update entity by ID."""
         try:
             db_obj = await self.get_by_id(id)
             if not db_obj:
                 return None
-            
+
             # Convert Pydantic model to dict
             if hasattr(obj_in, 'model_dump'):
                 obj_data = obj_in.model_dump(exclude_unset=True)
@@ -162,10 +184,10 @@ class BaseRepository(ABC, Generic[T]):
                 obj_data = obj_in.dict(exclude_unset=True)
             else:
                 obj_data = dict(obj_in)
-            
+
             for field, value in obj_data.items():
                 setattr(db_obj, field, value)
-            
+
             await self.db.commit()
             await self.db.refresh(db_obj)
             return db_obj
@@ -173,14 +195,14 @@ class BaseRepository(ABC, Generic[T]):
             await self.db.rollback()
             self.logger.error(f"Error updating {self.get_model_class().__name__} {id}: {e}")
             raise ServiceException(f"Failed to update entity: {e}")
-    
+
     async def delete(self, id: UUID) -> bool:
         """Delete entity by ID (soft delete if supported)."""
         try:
             db_obj = await self.get_by_id(id)
             if not db_obj:
                 return False
-            
+
             # Check if model supports soft delete
             if hasattr(db_obj, 'is_deleted'):
                 db_obj.is_deleted = True
@@ -188,7 +210,7 @@ class BaseRepository(ABC, Generic[T]):
             else:
                 await self.db.delete(db_obj)
                 await self.db.commit()
-            
+
             return True
         except Exception as e:
             await self.db.rollback()

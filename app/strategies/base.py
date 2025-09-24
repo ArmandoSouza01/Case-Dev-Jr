@@ -3,9 +3,9 @@ Base strategy classes and risk management for Backtrader.
 """
 import backtrader as bt
 import pandas as pd
-from abc import ABC, abstractmethod
 from typing import Dict, Any, Optional, Tuple
 from datetime import datetime
+from abc import abstractmethod
 
 from app.utils.logging import get_logger
 
@@ -89,7 +89,7 @@ class StrategyMixin:
             return None
 
 
-class BaseStrategy(bt.Strategy, StrategyMixin, ABC):
+class BaseStrategy(bt.Strategy, StrategyMixin):
     """
     Base strategy class with risk management and logging.
 
@@ -262,14 +262,23 @@ class BaseStrategy(bt.Strategy, StrategyMixin, ABC):
         else:
             self.losing_trades += 1
 
+        # Guard against division by zero in percentage calculation
+        trade_value = getattr(trade, 'value', 0) or 0
+        pnl_percent_str = "0.00%"
+        if trade_value:
+            try:
+                pnl_percent_str = f"{(getattr(trade, 'pnlcomm', pnl) / trade_value) * 100:.2f}%"
+            except Exception:
+                pnl_percent_str = "0.00%"
+
         self.logger.info(
             "Trade closed",
             pnl=f"{pnl:.2f}",
-            pnl_percent=f"{trade.pnlcomm/trade.value*100:.2f}%"
+            pnl_percent=pnl_percent_str
         )
 
 
-class TestStrategy(BaseStrategy):
+class SimpleTestStrategy(BaseStrategy):
     """Simple test strategy for verification."""
 
     def strategy_logic(self):

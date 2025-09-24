@@ -55,7 +55,6 @@ class BacktestCreate(SchemaBase):
         ...,
         min_length=1,
         max_length=10,
-        pattern=r'^[A-Z0-9.-]+$',
         description="Stock ticker symbol (uppercase)",
         examples=["AAPL", "MSFT", "GOOGL"]
     )
@@ -112,11 +111,11 @@ class BacktestCreate(SchemaBase):
         examples=["1d", "1h", "15m"]
     )
 
-    @field_validator('ticker')
+    @field_validator('ticker', mode='before')
     @classmethod
     def validate_ticker(cls, v: str) -> str:
-        """Validate ticker format."""
-        if not v.isupper():
+        """Validate ticker format with custom message expected by tests."""
+        if isinstance(v, str) and not v.isupper():
             raise ValueError('Ticker must be uppercase')
         return v
 

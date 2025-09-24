@@ -22,6 +22,25 @@ logger = get_logger(__name__)
 router = APIRouter(prefix="/backtests")
 
 
+@router.post("/", response_model=BacktestResponse, status_code=status.HTTP_201_CREATED)
+async def create_backtest(
+    backtest_data: BacktestCreate,
+    db: AsyncSession = Depends(get_async_session),
+):
+    """Create a backtest without running it."""
+    try:
+        manager = BacktestManager(db)
+        backtest = await manager.create_backtest(backtest_data)
+        return backtest
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except BacktestServiceException as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        logger.error("Unexpected error in create_backtest", error=e)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal server error")
+
+
 @router.post("/run", response_model=BacktestResponse, status_code=status.HTTP_201_CREATED)
 async def run_backtest(
     backtest_data: BacktestCreate,
@@ -167,6 +186,25 @@ async def get_backtest_results(
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                           detail="Failed to get backtest results")
 
+
+@router.put("/{backtest_id}", response_model=BacktestResponse)
+async def update_backtest(
+    backtest_id: UUID,
+    update_data: dict,
+    db: AsyncSession = Depends(get_async_session),
+):
+    """Update a backtest (e.g., initial_cash, commission, strategy_params)."""
+    try:
+        manager = BacktestManager(db)
+        updated = await manager.backtest_repo.update(str(backtest_id), update_data)
+        if not updated:
+            raise NotFoundError(f"Backtest {backtest_id} not found")
+        return manager._backtest_to_response(updated)
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except Exception as e:
+        logger.error("Error updating backtest", error=e, backtest_id=str(backtest_id))
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to update backtest")
 
 @router.get("/{backtest_id}", response_model=BacktestResponse)
 async def get_backtest(

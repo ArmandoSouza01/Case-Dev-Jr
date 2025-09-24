@@ -52,7 +52,8 @@ class Backtest(BaseModel):
     metrics = relationship("Metric", back_populates="backtest", cascade="all, delete-orphan")
 
     def __repr__(self) -> str:
-        return f"<Backtest(ticker={self.ticker}, status={self.status})>"
+        status_val = self.status.value if hasattr(self.status, 'value') else self.status
+        return f"<Backtest(ticker={self.ticker}, status={status_val})>"
 
 
 class Trade(BaseModel):
