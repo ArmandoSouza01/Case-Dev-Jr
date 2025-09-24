@@ -205,7 +205,8 @@ class TestMLStrategy:
             model_type='logistic_regression',
             lookback_window=20,
             retrain_frequency=30,  # Retrain every 30 days
-            train_window=60
+            train_window=60,
+            min_training_samples=50  # Lower threshold for testing
         )
         cerebro.broker.setcash(100000.0)
 

@@ -349,6 +349,112 @@ StrategyParams = Union[
 ]
 
 
+class StrategyAnalysisRequest(SchemaBase):
+    """
+    Request schema for strategy analysis.
+    """
+    
+    strategy_name: str = Field(
+        ...,
+        description="Name of the strategy to analyze",
+        examples=["sma_cross", "breakout", "momentum"]
+    )
+    
+    ticker: str = Field(
+        ...,
+        description="Stock ticker symbol",
+        examples=["AAPL", "MSFT", "GOOGL"]
+    )
+    
+    start_date: str = Field(
+        ...,
+        description="Start date for analysis (YYYY-MM-DD)",
+        examples=["2023-01-01", "2022-06-01"]
+    )
+    
+    end_date: str = Field(
+        ...,
+        description="End date for analysis (YYYY-MM-DD)",
+        examples=["2023-12-31", "2023-06-30"]
+    )
+    
+    parameters: Dict[str, Any] = Field(
+        default_factory=dict,
+        description="Strategy-specific parameters"
+    )
+    
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "strategyName": "sma_cross",
+                    "ticker": "AAPL",
+                    "startDate": "2023-01-01",
+                    "endDate": "2023-12-31",
+                    "parameters": {
+                        "fast": 10,
+                        "slow": 30
+                    }
+                }
+            ]
+        }
+    )
+
+
+class StrategySignalResponse(SchemaBase):
+    """
+    Response schema for strategy signals.
+    """
+    
+    ticker: str = Field(
+        ...,
+        description="Stock ticker symbol",
+        examples=["AAPL", "MSFT", "GOOGL"]
+    )
+    
+    signal: str = Field(
+        ...,
+        description="Trading signal",
+        examples=["BUY", "SELL", "HOLD"]
+    )
+    
+    confidence: float = Field(
+        ...,
+        ge=0.0,
+        le=1.0,
+        description="Signal confidence level",
+        examples=[0.75, 0.85, 0.95]
+    )
+    
+    timestamp: str = Field(
+        ...,
+        description="Signal timestamp",
+        examples=["2023-12-01T10:30:00Z"]
+    )
+    
+    parameters: Dict[str, Any] = Field(
+        default_factory=dict,
+        description="Strategy parameters used"
+    )
+    
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "ticker": "AAPL",
+                    "signal": "BUY",
+                    "confidence": 0.85,
+                    "timestamp": "2023-12-01T10:30:00Z",
+                    "parameters": {
+                        "fast": 10,
+                        "slow": 30
+                    }
+                }
+            ]
+        }
+    )
+
+
 class StrategyConfig(SchemaBase):
     """
     Complete strategy configuration schema.

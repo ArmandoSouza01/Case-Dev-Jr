@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from prometheus_client import make_asgi_app
 import structlog
 
-from app.api.endpoints import backtests, data, health, symbols, jobs  # strategies, ml
+from app.api.endpoints import backtests, data, health, symbols, jobs, strategies, ml
 from app.core.config import settings
 from app.core.database import engine, create_tables
 from app.jobs.scheduler import job_scheduler
@@ -130,8 +130,18 @@ app.include_router(
     tags=["💾 Data Management"],
     responses={404: {"description": "Data not found"}}
 )
-# app.include_router(strategies.router, prefix="/api/v1", tags=["strategies"])
-# app.include_router(ml.router, prefix="/api/v1", tags=["machine-learning"])
+app.include_router(
+    strategies.router,
+    prefix="/api/v1",
+    tags=["🎯 Strategies"],
+    responses={404: {"description": "Strategy not found"}}
+)
+app.include_router(
+    ml.router,
+    prefix="/api/v1",
+    tags=["🧠 Machine Learning"],
+    responses={404: {"description": "ML model not found"}}
+)
 app.include_router(
     backtests.router,
     prefix="/api/v1",

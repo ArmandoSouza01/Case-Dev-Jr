@@ -19,17 +19,23 @@ class SMACrossStrategy(MLEnhancedStrategy):
     params = (
         ('fast_period', 10),
         ('slow_period', 30),
+        ('fast', 10),  # Alias for fast_period
+        ('slow', 30),  # Alias for slow_period
     )
 
     def __init__(self):
         super().__init__()
 
+        # Use fast/slow aliases if provided, otherwise use fast_period/slow_period
+        fast_period = getattr(self.params, 'fast', self.params.fast_period)
+        slow_period = getattr(self.params, 'slow', self.params.slow_period)
+
         # Create moving averages
         self.fast_sma = bt.indicators.SimpleMovingAverage(
-            self.data.close, period=self.params.fast_period
+            self.data.close, period=fast_period
         )
         self.slow_sma = bt.indicators.SimpleMovingAverage(
-            self.data.close, period=self.params.slow_period
+            self.data.close, period=slow_period
         )
 
         # Create crossover signal
@@ -37,8 +43,8 @@ class SMACrossStrategy(MLEnhancedStrategy):
 
         self.logger.info(
             "SMA Cross strategy initialized",
-            fast_period=self.params.fast_period,
-            slow_period=self.params.slow_period
+            fast_period=fast_period,
+            slow_period=slow_period
         )
 
     def strategy_logic(self):
@@ -65,14 +71,19 @@ class BreakoutStrategy(BaseStrategy):
     params = (
         ('entry_period', 20),  # Period for breakout detection
         ('exit_period', 10),   # Period for exit signal
+        ('period', 20),  # Alias for entry_period
+        ('multiplier', 1.0),  # Multiplier parameter
     )
 
     def __init__(self):
         super().__init__()
 
+        # Use period alias if provided, otherwise use entry_period
+        entry_period = getattr(self.params, 'period', self.params.entry_period)
+
         # Donchian channels
         self.highest = bt.indicators.Highest(
-            self.data.high, period=self.params.entry_period
+            self.data.high, period=entry_period
         )
         self.lowest = bt.indicators.Lowest(
             self.data.low, period=self.params.exit_period
@@ -80,7 +91,7 @@ class BreakoutStrategy(BaseStrategy):
 
         self.logger.info(
             "Breakout strategy initialized",
-            entry_period=self.params.entry_period,
+            entry_period=entry_period,
             exit_period=self.params.exit_period
         )
 
@@ -119,26 +130,32 @@ class MomentumStrategy(MLEnhancedStrategy):
         ('lookback_period', 60),  # Lookback period for momentum
         ('momentum_threshold', 0.02),  # 2% momentum threshold
         ('holding_period', 20),  # Maximum holding period
+        ('lookback', 60),  # Alias for lookback_period
+        ('rsi_period', 14),  # RSI period
+        ('rsi_overbought', 70),  # RSI overbought level
+        ('rsi_oversold', 30),  # RSI oversold level
     )
 
     def __init__(self):
         super().__init__()
 
+        # Use lookback alias if provided, otherwise use lookback_period
+        lookback_period = getattr(self.params, 'lookback', self.params.lookback_period)
+
         # Calculate momentum (price change over lookback period)
-        self.momentum = (
-            (self.data.close / self.data.close(-self.params.lookback_period)) - 1.0
-        )
+        # Use a simple approach to avoid division by zero
+        self.momentum = bt.indicators.PercentChange(self.data.close, period=lookback_period)
 
         # RSI for additional confirmation
         self.rsi = bt.indicators.RelativeStrengthIndex(
-            self.data.close, period=14
+            self.data.close, period=self.params.rsi_period
         )
 
         self.entry_bar = None
 
         self.logger.info(
             "Momentum strategy initialized",
-            lookback_period=self.params.lookback_period,
+            lookback_period=lookback_period,
             momentum_threshold=self.params.momentum_threshold,
             holding_period=self.params.holding_period
         )
@@ -149,7 +166,7 @@ class MomentumStrategy(MLEnhancedStrategy):
             # Check if momentum is above threshold and RSI is not overbought
             if (len(self.momentum) > 0 and
                 self.momentum[0] > self.params.momentum_threshold and
-                self.rsi[0] < 70):
+                self.rsi[0] < self.params.rsi_overbought):
 
                 self.log_signal(
                     "MOMENTUM BUY",

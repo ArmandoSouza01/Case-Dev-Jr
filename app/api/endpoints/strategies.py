@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_async_session
 from app.services.strategy_service import StrategyFactory
-from app.schemas.strategy_schemas import StrategyConfig
+from app.schemas.strategy_schemas import StrategyConfig, StrategyAnalysisRequest, StrategySignalResponse
 from app.schemas.base import SuccessResponse
 
 router = APIRouter(prefix="/strategies", tags=["strategies"])

@@ -26,6 +26,9 @@ class MLStrategy(BaseStrategy):
         ('min_training_samples', 500),  # Minimum samples for training
         ('sma_fast', 20),
         ('sma_slow', 50),
+        ('model_type', 'logistic_regression'),  # Model type parameter
+        ('features', ['returns', 'rsi', 'sma_ratio', 'volatility']),  # Features parameter
+        ('train_window', 500),  # Training window parameter
     )
 
     def __init__(self):

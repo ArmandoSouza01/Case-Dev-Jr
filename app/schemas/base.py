@@ -211,6 +211,28 @@ class SuccessResponse(SchemaBase):
     )
 
 
+class MessageResponse(SchemaBase):
+    """
+    Schema for simple message responses.
+    """
+    
+    message: str = Field(
+        ...,
+        description="Response message",
+        examples=["Operation completed successfully", "Data updated"]
+    )
+    
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "message": "Operation completed successfully"
+                }
+            ]
+        }
+    )
+
+
 class HealthResponse(SchemaBase):
     """
     Schema for health check responses.

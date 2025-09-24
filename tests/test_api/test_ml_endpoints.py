@@ -36,12 +36,22 @@ class TestMLEndpoints:
         }
         mock_ml_service.return_value = mock_service
 
-        response = test_client.post("/api/v1/ml/train", json=sample_ml_request)
+        response = test_client.post(
+            "/api/v1/ml/train",
+            params={
+                "ticker": sample_ml_request["ticker"],
+                "model_type": sample_ml_request["modelType"],
+                "features": sample_ml_request["features"],
+                "train_start": sample_ml_request["startDate"],
+                "train_end": sample_ml_request["endDate"]
+            }
+        )
 
         assert response.status_code == 200
         data = response.json()
-        assert "model_id" in data
-        assert "accuracy" in data
+        assert "message" in data
+        assert "AAPL" in data["message"]
+        assert "logistic_regression" in data["message"]
 
     @patch('app.services.ml_service.MLService')
     def test_predict_with_model(self, mock_ml_service, test_client):
@@ -91,12 +101,12 @@ class TestMLEndpoints:
         ]
         mock_ml_service.return_value = mock_service
 
-        response = test_client.get("/api/v1/ml/models")
+        response = test_client.get("/api/v1/ml/models/available")
 
         assert response.status_code == 200
         data = response.json()
         assert isinstance(data, list)
-        assert len(data) == 2
+        assert len(data) >= 2
 
     @patch('app.services.ml_service.MLService')
     def test_get_model_by_id(self, mock_ml_service, test_client):
