@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_async_session
 from app.schemas.data_schemas import (
     SymbolCreate, SymbolResponse, DataSyncRequest, DataSyncResponse,
-    DataUpdateRequest, PriceData
+    DataUpdateRequest, PriceData, IndicatorData
 )
 from app.schemas.base import SuccessResponse
 from app.services.data_service import SymbolService, PriceService, IndicatorService
@@ -187,6 +187,41 @@ async def calculate_indicators(
         logger.error("Error calculating indicators", error=e)
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                           detail="Failed to calculate indicators")
+
+
+@router.get("/indicators/{ticker}/{indicator_name}", response_model=List[IndicatorData])
+async def get_indicator_data(
+    ticker: str,
+    indicator_name: str,
+    start_date: Optional[date] = Query(None, description="Start date for indicator data"),
+    end_date: Optional[date] = Query(None, description="End date for indicator data"),
+    db: AsyncSession = Depends(get_async_session),
+):
+    """
+    Get calculated indicator data for a ticker.
+
+    From case requirements:
+    GET /data/indicators/{ticker}/{indicator_name} - Obter dados de indicadores
+    """
+    try:
+        logger.info("Getting indicator data",
+                   ticker=ticker, indicator=indicator_name)
+
+        indicator_service = IndicatorService(db)
+        indicator_data = await indicator_service.get_indicator_data(
+            ticker, indicator_name, start_date, end_date
+        )
+
+        return indicator_data
+
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except DataServiceException as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        logger.error("Error getting indicator data", error=e)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                          detail=f"Failed to get indicator data: {str(e)}")
 
 
 @router.post("/indicators/update", response_model=SuccessResponse)
