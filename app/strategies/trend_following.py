@@ -5,9 +5,10 @@ import backtrader as bt
 from typing import Dict, Any
 
 from .base import BaseStrategy
+from .ml_enhanced_base import MLEnhancedStrategy
 
 
-class SMACrossStrategy(BaseStrategy):
+class SMACrossStrategy(MLEnhancedStrategy):
     """
     Simple Moving Average Crossover Strategy.
 
@@ -106,7 +107,7 @@ class BreakoutStrategy(BaseStrategy):
                 self.exit_position()
 
 
-class MomentumStrategy(BaseStrategy):
+class MomentumStrategy(MLEnhancedStrategy):
     """
     Momentum Strategy based on price returns.
 
@@ -228,12 +229,16 @@ class DonchianStrategy(BaseStrategy):
                 self.exit_position()
 
 
+# Import ML strategy
+from .ml_trend_strategy import MLTrendStrategy
+
 # Strategy factory mapping
 TREND_FOLLOWING_STRATEGIES = {
     'sma_cross': SMACrossStrategy,
     'breakout': BreakoutStrategy,
     'momentum': MomentumStrategy,
     'donchian': DonchianStrategy,
+    'ml_trend': MLTrendStrategy,
 }
 
 

@@ -172,10 +172,14 @@ class BaseStrategy(bt.Strategy, StrategyMixin):
         return False
 
     def calculate_position_size(self) -> int:
-        """Calculate position size with risk management."""
+        """Calculate position size with 1% risk rule."""
+        # Calculate stop loss first if not set
         if not self.stop_price:
-            # If no stop price, use 2% of capital as default
-            return int(self.broker.get_cash() * 0.02 / self.data.close[0])
+            self.stop_price = self.calculate_stop_loss()
+        
+        # If still no stop price, use conservative sizing
+        if not self.stop_price or self.stop_price <= 0:
+            return int(self.broker.get_cash() * 0.01 / self.data.close[0])
 
         return RiskManagement.calculate_position_size(
             capital=self.broker.get_cash(),
@@ -198,26 +202,44 @@ class BaseStrategy(bt.Strategy, StrategyMixin):
         return 0.0
 
     def enter_long(self):
-        """Enter long position."""
+        """Enter long position with 1% risk management."""
         if self.position.size == 0:
+            # Calculate stop loss and position size
             self.stop_price = self.calculate_stop_loss()
             size = self.calculate_position_size()
 
             if size > 0:
                 self.order = self.buy(size=size)
                 self.entry_price = self.data.close[0]
-                self.log_trade("BUY", self.data.close[0], size)
+                
+                # Log with risk details
+                risk_amount = self.broker.get_cash() * self.params.risk_percent
+                self.logger.info(
+                    f"LONG ENTRY: {size} shares at {self.data.close[0]:.2f}",
+                    stop_loss=f"{self.stop_price:.2f}",
+                    risk_amount=f"{risk_amount:.2f}",
+                    risk_percent=f"{self.params.risk_percent*100:.1f}%"
+                )
 
     def enter_short(self):
-        """Enter short position."""
+        """Enter short position with 1% risk management."""
         if self.position.size == 0:
+            # Calculate stop loss and position size  
             self.stop_price = self.calculate_stop_loss()
             size = self.calculate_position_size()
 
             if size > 0:
                 self.order = self.sell(size=size)
                 self.entry_price = self.data.close[0]
-                self.log_trade("SELL", self.data.close[0], size)
+                
+                # Log with risk details
+                risk_amount = self.broker.get_cash() * self.params.risk_percent
+                self.logger.info(
+                    f"SHORT ENTRY: {size} shares at {self.data.close[0]:.2f}",
+                    stop_loss=f"{self.stop_price:.2f}",
+                    risk_amount=f"{risk_amount:.2f}",
+                    risk_percent=f"{self.params.risk_percent*100:.1f}%"
+                )
 
     def exit_position(self):
         """Exit current position."""

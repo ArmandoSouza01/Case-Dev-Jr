@@ -15,6 +15,7 @@ import structlog
 from app.api.endpoints import backtests, data, health, symbols, jobs  # strategies, ml
 from app.core.config import settings
 from app.core.database import engine, create_tables
+from app.jobs.scheduler import job_scheduler
 from app.utils.logging import setup_logging
 
 
@@ -34,12 +35,18 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     await create_tables()
     logger.info("Database tables created/verified")
     
+    # Start background job scheduler
+    await job_scheduler.start()
+    logger.info("Background job scheduler started")
+    
     # Initialize services
     logger.info("Services initialized")
     
     yield
     
     # Cleanup
+    await job_scheduler.stop()
+    logger.info("Background job scheduler stopped")
     logger.info("Shutting down Trading Backtest API")
 
 
