@@ -1,7 +1,7 @@
 """
 Data API endpoints.
 """
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_async_session
 from app.schemas.data_schemas import (
     SymbolCreate, SymbolResponse, DataSyncRequest, DataSyncResponse,
-    DataUpdateRequest, PriceDataResponse
+    DataUpdateRequest, PriceData
 )
 from app.schemas.base import SuccessResponse
 from app.services.data_service import SymbolService, PriceService, IndicatorService
@@ -69,8 +69,8 @@ async def list_symbols(
         if search:
             symbols = await symbol_service.search_symbols(search, limit)
         else:
-            # For now, return empty list - would implement pagination in repository
-            symbols = []
+            # Get all symbols with pagination
+            symbols = await symbol_service.list_symbols(skip=skip, limit=limit)
 
         return symbols
 
@@ -78,6 +78,51 @@ async def list_symbols(
         logger.error("Error listing symbols", error=e)
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                           detail="Failed to list symbols")
+
+
+@router.get("/prices/{ticker}", response_model=List[PriceData])
+async def get_price_data(
+    ticker: str,
+    start_date: Optional[date] = Query(None, description="Start date for price data"),
+    end_date: Optional[date] = Query(None, description="End date for price data"),
+    limit: int = Query(100, ge=1, le=1000, description="Number of records to return"),
+    db: AsyncSession = Depends(get_async_session),
+):
+    """
+    Get historical price data for a symbol.
+
+    From case requirements:
+    GET /data/prices/{ticker} - Obter dados de preços
+    """
+    try:
+        logger.info("Getting price data", ticker=ticker, start_date=start_date, end_date=end_date)
+
+        price_service = PriceService(db)
+
+        # Set default date range if not provided
+        if not end_date:
+            end_date = date.today()
+        if not start_date:
+            start_date = end_date - timedelta(days=365)  # Default to 1 year
+
+        # Get price data
+        prices = await price_service.get_price_data(ticker, start_date, end_date)
+
+        # Apply limit (take most recent records)
+        if len(prices) > limit:
+            prices = prices[-limit:]
+
+        # Return price data directly (PriceData objects)
+        return prices
+
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except DataServiceException as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        logger.error("Error getting price data", error=e)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                          detail=f"Failed to get price data: {str(e)}")
 
 
 @router.post("/prices/sync", response_model=DataSyncResponse)
