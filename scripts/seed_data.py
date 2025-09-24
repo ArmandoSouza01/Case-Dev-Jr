@@ -13,6 +13,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from app.core.database import AsyncSessionLocal, init_database
 from app.models.data_models import Symbol
 from app.core.config import settings
+from sqlalchemy import text
 
 
 async def seed_symbols():
@@ -52,7 +53,7 @@ async def seed_symbols():
     async with AsyncSessionLocal() as session:
         try:
             # Check if symbols already exist
-            existing_count = await session.execute("SELECT COUNT(*) FROM symbols")
+            existing_count = await session.execute(text("SELECT COUNT(*) FROM symbols"))
             count = existing_count.scalar()
             
             if count > 0:
