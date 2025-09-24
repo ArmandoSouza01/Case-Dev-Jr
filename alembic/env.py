@@ -111,10 +111,11 @@ def render_item(type_, obj, autogen_context):
 
 async def run_async_migrations() -> None:
     """Run migrations in async mode."""
-    configuration = config.get_section(config.config_ini_section)
-    configuration["sqlalchemy.url"] = get_database_url().replace(
-        "postgresql://", "postgresql+asyncpg://"
-    )
+    configuration = {
+        "sqlalchemy.url": get_database_url().replace(
+            "postgresql://", "postgresql+asyncpg://"
+        )
+    }
 
     connectable = async_engine_from_config(
         configuration,

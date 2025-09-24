@@ -38,6 +38,7 @@ services:
       - ./notebooks:/app/notebooks
       - ./tests:/app/tests
       - ./scripts:/app/scripts
+      - ./alembic:/app/alembic
     depends_on:
       postgres:
         condition: service_healthy

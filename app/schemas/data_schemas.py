@@ -5,10 +5,13 @@ from datetime import datetime, date
 from typing import Optional, List, Dict, Any
 from enum import Enum
 
-from pydantic import Field, field_validator, ConfigDict
+from pydantic import Field, field_validator, model_validator, ConfigDict
 from pydantic.types import PositiveFloat, PositiveInt
 
 from app.schemas.base import SchemaBase, IDMixin, DateTimeMixin, PaginatedResponse
+from app.utils.validators import (
+    TickerValidator, DateValidator, IndicatorValidator, ValidationError
+)
 
 
 class DataSource(str, Enum):
@@ -28,7 +31,7 @@ class SymbolCreate(SchemaBase):
     ticker: str = Field(
         ...,
         min_length=1,
-        max_length=20,
+        max_length=10,
         pattern=r'^[A-Z0-9.-]+$',
         description="Stock ticker symbol (uppercase)",
         examples=["AAPL", "MSFT", "GOOGL", "BTC-USD"]
@@ -61,10 +64,11 @@ class SymbolCreate(SchemaBase):
     @field_validator('ticker')
     @classmethod
     def validate_ticker(cls, v: str) -> str:
-        """Validate ticker format."""
-        if not v.replace('-', '').replace('.', '').isalnum():
-            raise ValueError('Ticker can only contain letters, numbers, dots and hyphens')
-        return v.upper()
+        """Validate ticker format using comprehensive ticker validator."""
+        try:
+            return TickerValidator.validate_ticker_format(v)
+        except ValidationError as e:
+            raise ValueError(str(e))
     
     @field_validator('currency')
     @classmethod
@@ -170,11 +174,22 @@ class PriceData(SchemaBase):
     close: PositiveFloat = Field(..., description="Closing price")
     volume: Optional[int] = Field(None, ge=0, description="Trading volume")
     
-    @field_validator('high', 'low', 'close')
-    @classmethod
-    def validate_price_relationships(cls, v, info):
-        """Validate price relationships (will be enhanced with model_validator)."""
-        return v
+    @model_validator(mode='after')
+    def validate_price_relationships(self):
+        """Validate OHLC price relationships."""
+        # High should be >= all other prices
+        if self.high < self.open or self.high < self.close or self.high < self.low:
+            raise ValueError("High price must be >= Open, Low, and Close prices")
+
+        # Low should be <= all other prices
+        if self.low > self.open or self.low > self.close or self.low > self.high:
+            raise ValueError("Low price must be <= Open, High, and Close prices")
+
+        # Volume should be reasonable (if provided)
+        if self.volume is not None and self.volume < 0:
+            raise ValueError("Volume cannot be negative")
+
+        return self
     
     model_config = ConfigDict(
         json_schema_extra={
@@ -275,9 +290,8 @@ class DataSyncRequest(SchemaBase):
     
     ticker: str = Field(
         ...,
-        pattern=r'^[A-Z0-9.-]+$',
-        description="Stock ticker symbol to sync",
-        examples=["AAPL", "MSFT"]
+        description="Stock ticker symbol to sync (e.g., AAPL, PETR4.SA)",
+        examples=["AAPL", "MSFT", "PETR4.SA"]
     )
     
     start_date: Optional[date] = Field(
@@ -301,7 +315,28 @@ class DataSyncRequest(SchemaBase):
         default=False,
         description="Whether to force update existing data"
     )
-    
+
+    @field_validator('ticker')
+    @classmethod
+    def validate_ticker(cls, v: str) -> str:
+        """Validate ticker format."""
+        try:
+            return TickerValidator.validate_ticker_format(v)
+        except ValidationError as e:
+            raise ValueError(str(e))
+
+    @model_validator(mode='after')
+    def validate_date_range(self):
+        """Validate date range if both dates are provided."""
+        if self.start_date and self.end_date:
+            try:
+                DateValidator.validate_date_range(
+                    self.start_date, self.end_date, context="data_sync"
+                )
+            except ValidationError as e:
+                raise ValueError(str(e))
+        return self
+
     model_config = ConfigDict(
         json_schema_extra={
             "examples": [
@@ -330,9 +365,8 @@ class DataUpdateRequest(SchemaBase):
     
     ticker: str = Field(
         ...,
-        pattern=r'^[A-Z0-9.-]+$',
-        description="Stock ticker symbol",
-        examples=["AAPL", "MSFT"]
+        description="Stock ticker symbol (e.g., AAPL, PETR4.SA)",
+        examples=["AAPL", "MSFT", "PETR4.SA"]
     )
     
     indicators: List[str] = Field(
@@ -358,26 +392,24 @@ class DataUpdateRequest(SchemaBase):
         default=False,
         description="Whether to recalculate existing indicators"
     )
-    
+
+    @field_validator('ticker')
+    @classmethod
+    def validate_ticker(cls, v: str) -> str:
+        """Validate ticker format."""
+        try:
+            return TickerValidator.validate_ticker_format(v)
+        except ValidationError as e:
+            raise ValueError(str(e))
+
     @field_validator('indicators')
     @classmethod
     def validate_indicators(cls, v: List[str]) -> List[str]:
-        """Validate indicator names."""
-        valid_indicators = {
-            'SMA_5', 'SMA_10', 'SMA_20', 'SMA_50', 'SMA_200',
-            'EMA_12', 'EMA_26', 'EMA_50',
-            'RSI_14', 'RSI_21',
-            'MACD', 'MACD_SIGNAL', 'MACD_HIST',
-            'BB_20', 'BB_UPPER', 'BB_LOWER',
-            'STOCH_K', 'STOCH_D',
-            'ATR_14', 'ADX_14'
-        }
-        
-        for indicator in v:
-            if indicator not in valid_indicators:
-                raise ValueError(f'Invalid indicator: {indicator}. Valid indicators: {sorted(valid_indicators)}')
-        
-        return v
+        """Validate indicator names using comprehensive indicator validator."""
+        try:
+            return IndicatorValidator.validate_indicators(v)
+        except ValidationError as e:
+            raise ValueError(str(e))
     
     model_config = ConfigDict(
         json_schema_extra={

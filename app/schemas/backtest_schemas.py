@@ -10,6 +10,10 @@ from pydantic import Field, field_validator, model_validator, ConfigDict
 from pydantic.types import PositiveFloat, PositiveInt
 
 from app.schemas.base import SchemaBase, IDMixin, DateTimeMixin, PaginatedResponse
+from app.utils.validators import (
+    TickerValidator, DateValidator, FinancialValidator,
+    StrategyValidator, ValidationError
+)
 
 
 class BacktestStatus(str, Enum):
@@ -30,8 +34,10 @@ class StrategyType(str, Enum):
     MEAN_REVERSION = "mean_reversion"
     ML_STRATEGY = "ml_strategy"
     DONCHIAN_BREAKOUT = "donchian_breakout"
+    DONCHIAN = "donchian"  # Alias for donchian_breakout
     MOMENTUM = "momentum"
     SMA_CROSS = "sma_cross"
+    BREAKOUT = "breakout"
 
 
 class TimeFrame(str, Enum):
@@ -54,22 +60,22 @@ class BacktestCreate(SchemaBase):
     ticker: str = Field(
         ...,
         min_length=1,
-        max_length=10,
-        description="Stock ticker symbol (uppercase)",
-        examples=["AAPL", "MSFT", "GOOGL"]
+        max_length=20,
+        description="Stock ticker symbol (e.g., AAPL, PETR4.SA, BTC-USD)",
+        examples=["AAPL", "MSFT", "PETR4.SA", "BTC-USD"]
     )
 
     start_date: datetime = Field(
         ...,
         alias="startDate",
-        description="Backtest start date",
+        description="Backtest start date (must be at least 30 days before end_date)",
         examples=["2023-01-01"]
     )
 
     end_date: datetime = Field(
         ...,
         alias="endDate",
-        description="Backtest end date",
+        description="Backtest end date (cannot be in the future)",
         examples=["2023-12-31"]
     )
 
@@ -77,31 +83,30 @@ class BacktestCreate(SchemaBase):
         ...,
         alias="strategyType",
         description="Type of trading strategy to use",
-        examples=["trend_following", "mean_reversion", "ml_strategy"]
+        examples=["sma_cross", "breakout", "momentum", "donchian"]
     )
 
     strategy_params: Dict[str, Any] = Field(
         default_factory=dict,
         alias="strategyParams",
-        description="Strategy-specific parameters",
+        description="Strategy-specific parameters (validated based on strategy_type)",
         examples=[
-            {"fast": 10, "slow": 30},
-            {"period": 20, "threshold": 0.02}
+            {"fast_period": 10, "slow_period": 30},
+            {"entry_period": 20, "exit_period": 10},
+            {"lookback_period": 60, "momentum_threshold": 0.02}
         ]
     )
 
-    initial_cash: PositiveFloat = Field(
+    initial_cash: float = Field(
         default=100000.0,
         alias="initialCash",
-        description="Initial capital for the backtest",
+        description="Initial capital for the backtest ($1,000 - $100M)",
         examples=[100000.0, 50000.0, 250000.0]
     )
 
     commission: float = Field(
         default=0.001,
-        ge=0.0,
-        le=0.1,
-        description="Commission rate (0.001 = 0.1%)",
+        description="Commission rate (0.0 - 10.0%)",
         examples=[0.001, 0.005, 0.01]
     )
 
@@ -114,10 +119,29 @@ class BacktestCreate(SchemaBase):
     @field_validator('ticker', mode='before')
     @classmethod
     def validate_ticker(cls, v: str) -> str:
-        """Validate ticker format with custom message expected by tests."""
-        if isinstance(v, str) and not v.isupper():
-            raise ValueError('Ticker must be uppercase')
-        return v
+        """Validate ticker format using comprehensive ticker validator."""
+        try:
+            return TickerValidator.validate_ticker_format(v)
+        except ValidationError as e:
+            raise ValueError(str(e))
+
+    @field_validator('initial_cash')
+    @classmethod
+    def validate_initial_cash(cls, v: float) -> float:
+        """Validate initial cash amount."""
+        try:
+            return FinancialValidator.validate_initial_cash(v)
+        except ValidationError as e:
+            raise ValueError(str(e))
+
+    @field_validator('commission')
+    @classmethod
+    def validate_commission(cls, v: float) -> float:
+        """Validate commission rate."""
+        try:
+            return FinancialValidator.validate_commission(v)
+        except ValidationError as e:
+            raise ValueError(str(e))
 
     @field_validator('start_date', 'end_date', mode='before')
     @classmethod
@@ -142,21 +166,38 @@ class BacktestCreate(SchemaBase):
 
 
     @model_validator(mode='after')
-    def validate_dates(self):
-        """Validate date range."""
-        if self.start_date >= self.end_date:
-            raise ValueError('Start date must be before end date')
+    def validate_dates_and_strategy(self):
+        """Validate date range and strategy parameters."""
+        # Validate date range
+        try:
+            # Convert datetime to date for validation
+            if isinstance(self.start_date, datetime):
+                start_date = self.start_date.date()
+            elif isinstance(self.start_date, str):
+                start_date = datetime.fromisoformat(self.start_date).date()
+            else:
+                start_date = self.start_date
 
-        # Check if date range is reasonable (not too far in the past or future)
-        today = datetime.now().date()
-        start_date = self.start_date.date() if hasattr(self.start_date, 'date') else self.start_date
-        end_date = self.end_date.date() if hasattr(self.end_date, 'date') else self.end_date
+            if isinstance(self.end_date, datetime):
+                end_date = self.end_date.date()
+            elif isinstance(self.end_date, str):
+                end_date = datetime.fromisoformat(self.end_date).date()
+            else:
+                end_date = self.end_date
 
-        if end_date > today:
-            raise ValueError('End date cannot be in the future')
+            DateValidator.validate_date_range(start_date, end_date, context="backtest")
+        except ValidationError as e:
+            raise ValueError(str(e))
 
-        if start_date < date(2000, 1, 1):
-            raise ValueError('Start date cannot be before 2000-01-01')
+        # Validate strategy parameters
+        try:
+            strategy_type_str = self.strategy_type.value if hasattr(self.strategy_type, 'value') else str(self.strategy_type)
+            StrategyValidator.validate_strategy_params(
+                strategy_type_str,
+                self.strategy_params
+            )
+        except ValidationError as e:
+            raise ValueError(f"Strategy validation error: {str(e)}")
 
         return self
 

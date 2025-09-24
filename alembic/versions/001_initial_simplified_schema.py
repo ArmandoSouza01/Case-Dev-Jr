@@ -28,8 +28,8 @@ def upgrade() -> None:
         sa.Column('exchange', sa.String(length=50), nullable=True),
         sa.Column('currency', sa.String(length=10), nullable=False, server_default=sa.text("'USD'")),
         sa.PrimaryKeyConstraint('id'),
-        sa.CreateIndex('ix_symbols_ticker', ['ticker']),
     )
+    op.create_index('ix_symbols_ticker', 'symbols', ['ticker'])
 
     # Create prices table
     op.create_table('prices',
@@ -46,10 +46,10 @@ def upgrade() -> None:
         sa.Column('volume', sa.Integer(), nullable=True, server_default=sa.text('0')),
         sa.ForeignKeyConstraint(['symbol_id'], ['symbols.id'], ondelete='CASCADE'),
         sa.PrimaryKeyConstraint('id'),
-        sa.CreateIndex('ix_prices_symbol_id', ['symbol_id']),
-        sa.CreateIndex('ix_prices_date', ['date']),
-        sa.CreateIndex('idx_price_symbol_date', ['symbol_id', 'date']),
     )
+    op.create_index('ix_prices_symbol_id', 'prices', ['symbol_id'])
+    op.create_index('ix_prices_date', 'prices', ['date'])
+    op.create_index('idx_price_symbol_date', 'prices', ['symbol_id', 'date'])
 
     # Create indicators table
     op.create_table('indicators',
@@ -64,11 +64,11 @@ def upgrade() -> None:
         sa.Column('params_hash', sa.String(length=32), nullable=True),
         sa.ForeignKeyConstraint(['symbol_id'], ['symbols.id'], ondelete='CASCADE'),
         sa.PrimaryKeyConstraint('id'),
-        sa.CreateIndex('ix_indicators_symbol_id', ['symbol_id']),
-        sa.CreateIndex('ix_indicators_date', ['date']),
-        sa.CreateIndex('ix_indicators_name', ['name']),
-        sa.CreateIndex('idx_indicator_symbol_date_name', ['symbol_id', 'date', 'name']),
     )
+    op.create_index('ix_indicators_symbol_id', 'indicators', ['symbol_id'])
+    op.create_index('ix_indicators_date', 'indicators', ['date'])
+    op.create_index('ix_indicators_name', 'indicators', ['name'])
+    op.create_index('idx_indicator_symbol_date_name', 'indicators', ['symbol_id', 'date', 'name'])
 
     # Create backtests table
     op.create_table('backtests',
@@ -85,8 +85,8 @@ def upgrade() -> None:
         sa.Column('commission', sa.Numeric(precision=6, scale=4), nullable=False, server_default=sa.text('0.001')),
         sa.Column('status', sa.String(length=20), nullable=False, server_default=sa.text("'pending'")),
         sa.PrimaryKeyConstraint('id'),
-        sa.CreateIndex('ix_backtests_ticker', ['ticker']),
     )
+    op.create_index('ix_backtests_ticker', 'backtests', ['ticker'])
 
     # Create trades table
     op.create_table('trades',
@@ -103,8 +103,8 @@ def upgrade() -> None:
         sa.Column('pnl', sa.Numeric(precision=12, scale=4), nullable=True),
         sa.ForeignKeyConstraint(['backtest_id'], ['backtests.id'], ondelete='CASCADE'),
         sa.PrimaryKeyConstraint('id'),
-        sa.CreateIndex('ix_trades_backtest_id', ['backtest_id']),
     )
+    op.create_index('ix_trades_backtest_id', 'trades', ['backtest_id'])
 
     # Create daily_positions table
     op.create_table('daily_positions',
@@ -120,8 +120,8 @@ def upgrade() -> None:
         sa.Column('drawdown', sa.Numeric(precision=8, scale=4), nullable=True),
         sa.ForeignKeyConstraint(['backtest_id'], ['backtests.id'], ondelete='CASCADE'),
         sa.PrimaryKeyConstraint('id'),
-        sa.CreateIndex('ix_daily_positions_backtest_id', ['backtest_id']),
     )
+    op.create_index('ix_daily_positions_backtest_id', 'daily_positions', ['backtest_id'])
 
     # Create metrics table
     op.create_table('metrics',
@@ -137,8 +137,8 @@ def upgrade() -> None:
         sa.Column('avg_trade_return', sa.Numeric(precision=8, scale=4), nullable=True),
         sa.ForeignKeyConstraint(['backtest_id'], ['backtests.id'], ondelete='CASCADE'),
         sa.PrimaryKeyConstraint('id'),
-        sa.CreateIndex('ix_metrics_backtest_id', ['backtest_id']),
     )
+    op.create_index('ix_metrics_backtest_id', 'metrics', ['backtest_id'])
 
     # Create job_runs table
     op.create_table('job_runs',
@@ -152,8 +152,8 @@ def upgrade() -> None:
         sa.Column('status', sa.String(length=20), nullable=False, server_default=sa.text("'pending'")),
         sa.Column('message', sa.Text(), nullable=True),
         sa.PrimaryKeyConstraint('id'),
-        sa.CreateIndex('ix_job_runs_job_name', ['job_name']),
     )
+    op.create_index('ix_job_runs_job_name', 'job_runs', ['job_name'])
 
 
 def downgrade() -> None:
