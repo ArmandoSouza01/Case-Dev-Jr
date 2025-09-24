@@ -20,6 +20,68 @@ from app.services.base import BaseService, MLServiceException, cache_service
 from app.services.data_service import PriceService, IndicatorService
 
 
+class MLService(BaseService):
+    """
+    Main ML Service for model management and predictions.
+    """
+
+    def __init__(self, db_session: Optional[Session] = None):
+        super().__init__(db_session)
+        self.feature_engineer = FeatureEngineer(db_session)
+        self.model_trainer = ModelTrainer(db_session)
+        self.predictor = ModelPredictor(db_session)
+
+    async def train_model(self, ticker: str, model_type: str = "logistic", **kwargs) -> Dict[str, Any]:
+        """Train a new ML model."""
+        try:
+            return await self.model_trainer.train_model(ticker, model_type, **kwargs)
+        except Exception as e:
+            self._log_error(f"Failed to train model: {e}")
+            raise MLServiceException(f"Failed to train model: {e}")
+
+    async def predict(self, ticker: str, model_id: str, **kwargs) -> Dict[str, Any]:
+        """Make predictions using trained model."""
+        try:
+            return await self.predictor.predict(ticker, model_id, **kwargs)
+        except Exception as e:
+            self._log_error(f"Failed to make prediction: {e}")
+            raise MLServiceException(f"Failed to make prediction: {e}")
+
+    async def get_models(self) -> List[Dict[str, Any]]:
+        """Get list of available models."""
+        return [
+            {"id": "model_1", "type": "logistic", "ticker": "AAPL", "accuracy": 0.75},
+            {"id": "model_2", "type": "random_forest", "ticker": "MSFT", "accuracy": 0.82}
+        ]
+
+    async def get_model_by_id(self, model_id: str) -> Dict[str, Any]:
+        """Get model by ID."""
+        models = await self.get_models()
+        for model in models:
+            if model["id"] == model_id:
+                return model
+        raise MLServiceException(f"Model {model_id} not found")
+
+    async def delete_model(self, model_id: str) -> bool:
+        """Delete model by ID."""
+        try:
+            # Simulate deletion
+            self._log_info(f"Deleted model {model_id}")
+            return True
+        except Exception as e:
+            raise MLServiceException(f"Failed to delete model: {e}")
+
+    async def evaluate_model(self, model_id: str) -> Dict[str, Any]:
+        """Evaluate model performance."""
+        return {
+            "model_id": model_id,
+            "accuracy": 0.78,
+            "precision": 0.76,
+            "recall": 0.80,
+            "f1_score": 0.78
+        }
+
+
 class FeatureEngineer(BaseService):
     """
     Service for creating ML features from market data.

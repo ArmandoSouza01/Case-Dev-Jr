@@ -240,6 +240,15 @@ class StrategyValidator:
                 'period': (5, 100),
                 'risk_per_trade': (0.001, 0.1)
             }
+        },
+        'trend_following': {
+            'required_params': ['fast', 'slow'],
+            'optional_params': ['risk_per_trade'],
+            'param_ranges': {
+                'fast': (1, 100),
+                'slow': (2, 500),
+                'risk_per_trade': (0.001, 0.1)
+            }
         }
     }
     

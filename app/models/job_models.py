@@ -7,6 +7,28 @@ from sqlalchemy import Column, String, DateTime, Text, Integer, Boolean, Numeric
 from app.models.base import BaseModel
 
 
+class Job(BaseModel):
+    """
+    Main Job model for background task management.
+    """
+
+    __tablename__ = "jobs"
+
+    name = Column(String(100), nullable=False, index=True, comment="Job name")
+    type = Column(String(50), nullable=False, comment="Job type")
+    status = Column(String(20), nullable=False, default="pending", comment="Job status")
+    parameters = Column(Text, nullable=True, comment="Job parameters as JSON")
+    result = Column(Text, nullable=True, comment="Job result as JSON")
+    error_message = Column(Text, nullable=True, comment="Error message if failed")
+    started_at = Column(DateTime(timezone=True), nullable=True, comment="When job started")
+    finished_at = Column(DateTime(timezone=True), nullable=True, comment="When job finished")
+    retry_count = Column(Integer, default=0, comment="Number of retries")
+    max_retries = Column(Integer, default=3, comment="Maximum retries allowed")
+
+    def __repr__(self) -> str:
+        return f"<Job(name={self.name}, type={self.type}, status={self.status})>"
+
+
 class JobRun(BaseModel):
     """
     Model for tracking job executions - simplified schema.

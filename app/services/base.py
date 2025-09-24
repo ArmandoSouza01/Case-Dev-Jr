@@ -329,3 +329,44 @@ class ServiceRegistry:
 
 # Global service registry
 service_registry = ServiceRegistry()
+
+
+class JobService(BaseService):
+    """
+    Base service for background job management.
+    """
+
+    def __init__(self, db_session: Optional[Session] = None):
+        super().__init__(db_session)
+        self.job_queue = []
+
+    async def create_job(self, job_type: str, parameters: Dict[str, Any]) -> str:
+        """Create a new background job."""
+        from datetime import datetime
+        job_id = f"job_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        job = {
+            "id": job_id,
+            "type": job_type,
+            "parameters": parameters,
+            "status": "pending",
+            "created_at": datetime.now().isoformat()
+        }
+        self.job_queue.append(job)
+        self._log_info(f"Created job {job_id} of type {job_type}")
+        return job_id
+
+    async def get_job_status(self, job_id: str) -> Dict[str, Any]:
+        """Get job status."""
+        for job in self.job_queue:
+            if job["id"] == job_id:
+                return job
+        raise ServiceException(f"Job {job_id} not found")
+
+    async def cancel_job(self, job_id: str) -> bool:
+        """Cancel a job."""
+        for job in self.job_queue:
+            if job["id"] == job_id:
+                job["status"] = "cancelled"
+                self._log_info(f"Cancelled job {job_id}")
+                return True
+        return False

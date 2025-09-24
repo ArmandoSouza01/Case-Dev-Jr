@@ -20,6 +20,43 @@ from app.utils.logging import get_logger
 logger = get_logger(__name__)
 
 
+class APScheduler:
+    """
+    APScheduler wrapper for compatibility.
+    """
+
+    def __init__(self):
+        self.scheduler = AsyncIOScheduler()
+        self.jobs = []
+
+    def start(self):
+        """Start the scheduler."""
+        if not self.scheduler.running:
+            self.scheduler.start()
+            logger.info("APScheduler started")
+
+    def shutdown(self):
+        """Shutdown the scheduler."""
+        if self.scheduler.running:
+            self.scheduler.shutdown()
+            logger.info("APScheduler shutdown")
+
+    def add_job(self, func, trigger, **kwargs):
+        """Add a job to the scheduler."""
+        job = self.scheduler.add_job(func, trigger, **kwargs)
+        self.jobs.append(job)
+        return job
+
+    def remove_job(self, job_id):
+        """Remove a job from the scheduler."""
+        self.scheduler.remove_job(job_id)
+        self.jobs = [job for job in self.jobs if job.id != job_id]
+
+    def get_jobs(self):
+        """Get all jobs."""
+        return self.jobs
+
+
 class JobScheduler:
     """
     Background job scheduler for data updates and maintenance tasks.

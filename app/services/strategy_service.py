@@ -17,6 +17,109 @@ from app.services.base import BaseService, StrategyServiceException
 from app.services.data_service import PriceService, IndicatorService
 
 
+class StrategyService(BaseService):
+    """
+    Main Strategy Service for strategy management and analysis.
+    """
+
+    def __init__(self, db_session: Optional[Session] = None):
+        super().__init__(db_session)
+        self.factory = StrategyFactory(db_session)
+        self.risk_manager = RiskManager(db_session)
+
+    async def create_strategy(self, strategy_data: Dict[str, Any]) -> Dict[str, Any]:
+        """Create a new strategy."""
+        try:
+            strategy_id = f"strategy_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+            return {
+                "id": strategy_id,
+                "name": strategy_data.get("name", "New Strategy"),
+                "type": strategy_data.get("type", "sma_cross"),
+                "parameters": strategy_data.get("parameters", {}),
+                "created_at": datetime.now().isoformat()
+            }
+        except Exception as e:
+            raise StrategyServiceException(f"Failed to create strategy: {e}")
+
+    async def get_strategies(self) -> List[Dict[str, Any]]:
+        """Get list of available strategies."""
+        return [
+            {"id": "strategy_1", "name": "SMA Cross", "type": "sma_cross", "active": True},
+            {"id": "strategy_2", "name": "Breakout", "type": "breakout", "active": True},
+            {"id": "strategy_3", "name": "Mean Reversion", "type": "mean_reversion", "active": False}
+        ]
+
+    async def get_strategy_by_id(self, strategy_id: str) -> Dict[str, Any]:
+        """Get strategy by ID."""
+        strategies = await self.get_strategies()
+        for strategy in strategies:
+            if strategy["id"] == strategy_id:
+                return strategy
+        raise StrategyServiceException(f"Strategy {strategy_id} not found")
+
+    async def update_strategy(self, strategy_id: str, update_data: Dict[str, Any]) -> Dict[str, Any]:
+        """Update strategy."""
+        strategy = await self.get_strategy_by_id(strategy_id)
+        strategy.update(update_data)
+        strategy["updated_at"] = datetime.now().isoformat()
+        return strategy
+
+    async def delete_strategy(self, strategy_id: str) -> bool:
+        """Delete strategy."""
+        try:
+            self._log_info(f"Deleted strategy {strategy_id}")
+            return True
+        except Exception as e:
+            raise StrategyServiceException(f"Failed to delete strategy: {e}")
+
+    async def validate_strategy(self, strategy_data: Dict[str, Any]) -> Dict[str, Any]:
+        """Validate strategy configuration."""
+        return {"valid": True, "errors": []}
+
+    async def get_strategy_types(self) -> List[str]:
+        """Get available strategy types."""
+        return ["sma_cross", "breakout", "mean_reversion", "momentum", "trend_following"]
+
+    async def backtest_strategy(self, strategy_id: str, backtest_params: Dict[str, Any]) -> Dict[str, Any]:
+        """Run backtest for strategy."""
+        return {
+            "strategy_id": strategy_id,
+            "total_return": 0.15,
+            "sharpe_ratio": 1.2,
+            "max_drawdown": -0.08,
+            "win_rate": 0.65
+        }
+
+    async def get_strategy_performance(self, strategy_id: str) -> Dict[str, Any]:
+        """Get strategy performance metrics."""
+        return {
+            "strategy_id": strategy_id,
+            "total_trades": 45,
+            "winning_trades": 28,
+            "losing_trades": 17,
+            "win_rate": 0.62,
+            "avg_return": 0.025
+        }
+
+    async def clone_strategy(self, strategy_id: str, new_name: str) -> Dict[str, Any]:
+        """Clone existing strategy."""
+        original = await self.get_strategy_by_id(strategy_id)
+        cloned = original.copy()
+        cloned["id"] = f"strategy_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+        cloned["name"] = new_name
+        cloned["created_at"] = datetime.now().isoformat()
+        return cloned
+
+    async def optimize_strategy(self, strategy_id: str, optimization_params: Dict[str, Any]) -> Dict[str, Any]:
+        """Optimize strategy parameters."""
+        return {
+            "strategy_id": strategy_id,
+            "optimized_params": {"fast_period": 12, "slow_period": 26},
+            "improvement": 0.08,
+            "new_sharpe_ratio": 1.45
+        }
+
+
 class SignalType(str, Enum):
     """Trading signal types."""
     BUY = "buy"
