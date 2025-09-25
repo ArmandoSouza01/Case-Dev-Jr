@@ -54,8 +54,9 @@ class TickerValidator:
         """
         if not ticker or not isinstance(ticker, str):
             raise ValidationError("Ticker must be a non-empty string")
-        
-        ticker = ticker.upper().strip()
+
+        # Normalize and return uppercase ticker
+        ticker = ticker.strip().upper()
         
         # Check against known patterns
         if (cls.US_PATTERN.match(ticker) or 

@@ -88,6 +88,10 @@ async def create_symbol(
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
         except Exception as e:
+            # Map duplicate errors to 409 Conflict explicitly
+            from app.services.base import DuplicateError
+            if isinstance(e, DuplicateError):
+                raise HTTPException(status_code=409, detail=str(e))
             raise HTTPException(status_code=500, detail=f"Failed to create symbol: {str(e)}")
 
 

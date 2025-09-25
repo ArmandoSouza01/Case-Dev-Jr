@@ -513,6 +513,46 @@ class ModelPredictor(BaseService):
         
         # Train new model
         return await self.model_trainer.train_model(ticker, model_type)
+
+    async def predict(self, ticker: str, model_id: str = None, **kwargs) -> Dict[str, Any]:
+        """Compatibility wrapper used by MLService.predict.
+
+        Tests (and some callers) expect a `predict` method that can be
+        patched/mocked. Provide a thin wrapper that calls
+        `predict_direction` and maps the 'direction' to a 'prediction'
+        string (buy/sell) while preserving confidence and other fields.
+        """
+        # Allow callers to pass model_type or use model_id to infer type
+        model_type = kwargs.get('model_type') or ('logistic_regression' if not model_id else None)
+
+        # Call the more descriptive predict_direction implementation
+        try:
+            res = await self.predict_direction(
+                ticker,
+                prediction_date=kwargs.get('prediction_date'),
+                model_type=model_type or 'logistic_regression',
+                confidence_threshold=kwargs.get('confidence_threshold', 0.6)
+            )
+        except Exception as e:
+            self.log_error("Predict wrapper failed", error=e)
+            raise
+
+        # Map direction to 'prediction' term expected by some callers/tests
+        direction = res.get('direction')
+        if direction == 'up':
+            prediction_label = 'buy'
+        elif direction == 'down':
+            prediction_label = 'sell'
+        else:
+            prediction_label = direction or 'unknown'
+
+        out = {
+            'prediction': prediction_label,
+            'confidence': res.get('confidence'),
+        }
+        # Include the full result for backward compatibility
+        out.update(res)
+        return out
     
     def get_feature_importance(self, model_info: Dict[str, Any]) -> Dict[str, float]:
         """Get feature importance from trained model."""

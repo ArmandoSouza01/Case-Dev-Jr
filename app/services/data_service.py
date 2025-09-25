@@ -21,7 +21,7 @@ from app.schemas.data_schemas import (
 )
 from app.services.base import (
     BaseService, BaseRepository, DataServiceException, ExternalAPIError,
-    NotFoundError, cache_service
+    NotFoundError, cache_service, DuplicateError
 )
 
 
@@ -409,7 +409,8 @@ class SymbolService(BaseService):
             # Check if symbol already exists
             existing = await self.symbol_repo.get_by_ticker(symbol_data.ticker)
             if existing:
-                raise DataServiceException(f"Symbol {symbol_data.ticker} already exists")
+                # Raise a DuplicateError so API layer can return 409
+                raise DuplicateError(f"Symbol {symbol_data.ticker} already exists")
 
             # Validate ticker with Yahoo Finance (best-effort: don't fail hard on external API issues)
             try:
@@ -446,6 +447,9 @@ class SymbolService(BaseService):
             return self._to_symbol_response(symbol)
 
         except DataServiceException:
+            raise
+        except DuplicateError:
+            # Re-raise duplicate errors so API layer can map to 409
             raise
         except Exception as e:
             self.log_error("Failed to create symbol", error=e, ticker=symbol_data.ticker)

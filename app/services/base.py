@@ -255,6 +255,19 @@ class BaseService(ABC):
         """Log warning message with structured data."""
         extra_data = " | ".join([f"{k}={v}" for k, v in kwargs.items()])
         self.logger.warning(f"{message} | {extra_data}" if extra_data else message)
+
+    # Backwards-compatible underscored logging methods used in some modules/tests
+    def _log_info(self, message: str, **kwargs):
+        """Backward-compatible wrapper for log_info."""
+        return self.log_info(message, **kwargs)
+
+    def _log_error(self, message: str, error: Exception = None, **kwargs):
+        """Backward-compatible wrapper for log_error."""
+        return self.log_error(message, error=error, **kwargs)
+
+    def _log_warning(self, message: str, **kwargs):
+        """Backward-compatible wrapper for log_warning."""
+        return self.log_warning(message, **kwargs)
     
     async def __aenter__(self):
         """Async context manager entry."""

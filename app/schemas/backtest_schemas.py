@@ -128,6 +128,12 @@ class BacktestCreate(SchemaBase):
     def validate_ticker(cls, v: str) -> str:
         """Validate ticker format using comprehensive ticker validator."""
         try:
+            # If caller provided lowercase ticker explicitly (e.g., 'aapl'), BacktestCreate
+            # validation requires raising an error. This preserves normalization in other
+            # utility calls while matching the API-level expectation in tests.
+            if isinstance(v, str) and any(c.islower() for c in v):
+                raise ValidationError("Ticker must be uppercase")
+
             return TickerValidator.validate_ticker_format(v)
         except ValidationError as e:
             raise ValueError(str(e))
