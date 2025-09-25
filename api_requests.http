@@ -1,70 +1,77 @@
-### Trading Backtest API - Test Collection
+### Trading Backtest API - Coleção de Testes
 ### Base URL: http://localhost:8000
 
 ### 1. Health Check
 GET http://localhost:8000/api/v1/health
 Accept: application/json
 
-###
-
-### 2. List Symbols
-GET http://localhost:8000/api/v1/symbols
+### 1.1 Database Health
+GET http://localhost:8000/api/v1/health/db
 Accept: application/json
 
 ###
 
-### 3. Get Symbol by Ticker
-GET http://localhost:8000/api/v1/symbols/PETR4.SA
+### 2. List Symbols (symbols router)
+GET http://localhost:8000/api/v1/symbols?page=1&size=20
 Accept: application/json
 
 ###
 
-### 4. Create New Symbol
+### 3. Get symbol validation (by ticker)
+GET http://localhost:8000/api/v1/symbols/PETR4.SA/validate
+Accept: application/json
+
+###
+
+### 4. Create New Symbol (symbols router) — use SymbolCreate schema
 POST http://localhost:8000/api/v1/symbols
 Content-Type: application/json
 
 {
   "ticker": "TEST.SA",
   "name": "Test Company",
-  "sector": "Technology",
+  "exchange": "B3",
   "currency": "BRL"
 }
 
 ###
 
-### 5. Update Symbol
-PUT http://localhost:8000/api/v1/symbols/TEST.SA
+### 5. Update Symbol (by UUID)
+PUT http://localhost:8000/api/v1/symbols/{symbol_id}
 Content-Type: application/json
 
 {
   "name": "Test Company Updated",
-  "sector": "Technology",
-  "currency": "BRL",
-  "is_active": true
+  "exchange": "B3",
+  "currency": "BRL"
 }
+
+### Notes: the symbol endpoints that accept a UUID use a UUID path param. Replace {symbol_id} with an actual UUID.
 
 ###
 
-### 6. Download Price Data
-POST http://localhost:8000/api/v1/data/download
+### 6. Create / Sync Price Data (use DataSyncRequest)
+POST http://localhost:8000/api/v1/data/prices/sync
 Content-Type: application/json
 
 {
   "ticker": "PETR4.SA",
   "start_date": "2023-01-01",
-  "end_date": "2023-12-31"
+  "end_date": "2023-12-31",
+  "source": "yahoo_finance",
+  "force_update": false
 }
 
 ###
 
-### 7. Get Price Data
+### 7. Get Price Data (paginated / date range)
 GET http://localhost:8000/api/v1/data/prices/PETR4.SA?start_date=2023-01-01&end_date=2023-12-31&limit=100
 Accept: application/json
 
 ###
 
-### 8. Calculate Indicators
-POST http://localhost:8000/api/v1/data/indicators
+### 8. Calculate Indicators (bulk request)
+POST http://localhost:8000/api/v1/data/indicators/calculate
 Content-Type: application/json
 
 {
@@ -76,7 +83,12 @@ Content-Type: application/json
 
 ###
 
-### 9. Create Backtest
+### 9. Force Update Indicators (convenience)
+POST http://localhost:8000/api/v1/data/indicators/update?ticker=PETR4.SA&recalculate=true
+
+###
+
+### 10. Create Backtest (create only)
 POST http://localhost:8000/api/v1/backtests
 Content-Type: application/json
 
@@ -97,31 +109,47 @@ Content-Type: application/json
 
 ###
 
-### 10. List Backtests
-GET http://localhost:8000/api/v1/backtests
+### 11. Run Backtest (create+run) — async_execution default is true (query param)
+POST http://localhost:8000/api/v1/backtests/run?async_execution=true
+Content-Type: application/json
+
+{
+  "name": "Live Run",
+  "description": "Run SMA strategy immediately",
+  "strategy_name": "sma_crossover",
+  "symbols": ["PETR4.SA"],
+  "start_date": "2023-01-01",
+  "end_date": "2023-12-31",
+  "initial_cash": 50000.0,
+  "commission": 0.001,
+  "parameters": { "fast_period": 10, "slow_period": 20 }
+}
+
+###
+
+### 12. List Backtests
+GET http://localhost:8000/api/v1/backtests?page=1&size=20
 Accept: application/json
 
 ###
 
-### 11. Get Backtest Results
-GET http://localhost:8000/api/v1/backtests/1/results
+### 13. Get Backtest Results (use UUID)
+GET http://localhost:8000/api/v1/backtests/{backtest_id}/results
 Accept: application/json
 
 ###
 
-### 12. Get Backtest Trades
-GET http://localhost:8000/api/v1/backtests/1/trades
+### 14. Get Backtest Trades (paginated)
+GET http://localhost:8000/api/v1/backtests/{backtest_id}/trades?skip=0&limit=100
 Accept: application/json
 
 ###
 
-### 13. Get Backtest Metrics
-GET http://localhost:8000/api/v1/backtests/1/metrics
-Accept: application/json
+### 15. (Note) Backtest metrics: use the results endpoint which returns metrics and series. There is no separate /metrics route for backtests in the current API.
 
 ###
 
-### 14. Run Strategy Analysis
+### 16. Run Strategy Analysis (background)
 POST http://localhost:8000/api/v1/strategies/analyze
 Content-Type: application/json
 
@@ -139,54 +167,55 @@ Content-Type: application/json
 
 ###
 
-### 15. Get Strategy Signals
+### 17. Get Strategy Signals
 GET http://localhost:8000/api/v1/strategies/signals/PETR4.SA?strategy=trend_following&limit=50
 Accept: application/json
 
 ###
 
-### 16. ML Prediction
-POST http://localhost:8000/api/v1/ml/predict
-Content-Type: application/json
-
-{
-  "ticker": "PETR4.SA",
-  "model_type": "logistic_regression",
-  "features": ["returns", "rsi", "sma_ratio", "volatility"],
-  "prediction_horizon": 1
-}
-
-###
-
-### 17. Train ML Model
-POST http://localhost:8000/api/v1/ml/train
-Content-Type: application/json
-
-{
-  "ticker": "PETR4.SA",
-  "model_type": "logistic_regression",
-  "features": ["returns", "rsi", "sma_ratio", "volatility"],
-  "train_start": "2022-01-01",
-  "train_end": "2023-06-30",
-  "test_start": "2023-07-01",
-  "test_end": "2023-12-31"
-}
-
-###
-
-### 18. Get Job Status
-GET http://localhost:8000/api/v1/jobs/1
+### 18. ML Prediction (use query params) — POST with query string is accepted
+POST http://localhost:8000/api/v1/ml/predict?ticker=PETR4.SA&model_type=logistic_regression&prediction_horizon=1&confidence_threshold=0.6
 Accept: application/json
 
 ###
 
-### 19. List Jobs
-GET http://localhost:8000/api/v1/jobs?status=completed&limit=10
+### 19. Train ML Model (starts background task)
+POST http://localhost:8000/api/v1/ml/train?ticker=PETR4.SA&train_start=2022-01-01&train_end=2023-06-30
 Accept: application/json
 
 ###
 
-### 20. Delete Symbol
-DELETE http://localhost:8000/api/v1/symbols/TEST.SA
+### 20. Jobs / Scheduler - status
+GET http://localhost:8000/api/v1/jobs/scheduler/status
+Accept: application/json
 
 ###
+
+### 21. Jobs - start scheduler
+POST http://localhost:8000/api/v1/jobs/scheduler/start
+Accept: application/json
+
+###
+
+### 22. Jobs - stop scheduler
+POST http://localhost:8000/api/v1/jobs/scheduler/stop
+Accept: application/json
+
+###
+
+### 23. Jobs - run a job manually
+POST http://localhost:8000/api/v1/jobs/scheduler/run/daily_indicators
+Accept: application/json
+
+###
+
+### 24. List available scheduled jobs
+GET http://localhost:8000/api/v1/jobs/available
+Accept: application/json
+
+###
+
+### Helpful notes:
+- Replace {symbol_id} and {backtest_id} with actual UUIDs returned by the API.
+- Some endpoints accept query parameters on POST (e.g., ML endpoints) — include them in the URL as shown.
+- The API exposes symbol-related routes under both `/api/v1/symbols` and `/api/v1/data/symbols` (different routers). Use the `/data/...` ones when working with price/indicator sync and the `/symbols` ones for symbol management.
