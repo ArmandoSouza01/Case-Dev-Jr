@@ -10,7 +10,7 @@ from app.core.database import get_async_session
 from app.services.ml_service import MLService
 from app.schemas.base import MessageResponse
 
-router = APIRouter(prefix="/ml", tags=["machine-learning"])
+router = APIRouter(prefix="/ml")
 
 
 @router.post("/predict", response_model=dict)
