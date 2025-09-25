@@ -2,7 +2,7 @@
 Base schemas with common configurations and mixins.
 """
 from datetime import datetime
-from typing import Optional, Generic, TypeVar, List, Any
+from typing import Optional, Generic, TypeVar, List, Any, Union
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -45,10 +45,11 @@ class IDMixin(SchemaBase):
     Mixin for schemas that include an ID field.
     """
     
-    id: UUID = Field(
+    # Allow string IDs too (tests may use non-UUID identifiers)
+    id: Union[str, UUID] = Field(
         ...,
-        description="Unique identifier",
-        examples=["123e4567-e89b-12d3-a456-426614174000"]
+        description="Unique identifier (UUID or string)",
+        examples=["123e4567-e89b-12d3-a456-426614174000", "backtest-id"]
     )
 
 

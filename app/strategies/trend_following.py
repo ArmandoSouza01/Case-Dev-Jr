@@ -25,10 +25,9 @@ class SMACrossStrategy(MLEnhancedStrategy):
 
     def __init__(self):
         super().__init__()
-
         # Use fast/slow aliases if provided, otherwise use fast_period/slow_period
-        fast_period = getattr(self.params, 'fast', self.params.fast_period)
-        slow_period = getattr(self.params, 'slow', self.params.slow_period)
+        fast_period = getattr(self.params, 'fast', getattr(self.params, 'fast_period', 10))
+        slow_period = getattr(self.params, 'slow', getattr(self.params, 'slow_period', 30))
 
         # Create moving averages
         self.fast_sma = bt.indicators.SimpleMovingAverage(
@@ -49,6 +48,10 @@ class SMACrossStrategy(MLEnhancedStrategy):
 
     def strategy_logic(self):
         """SMA crossover logic."""
+        # Guard: ensure indicators have values
+        if len(self.fast_sma) == 0 or len(self.slow_sma) == 0:
+            return
+
         if not self.position:  # Not in market
             if self.crossover > 0:  # Fast SMA crosses above slow SMA
                 self.log_signal("BUY", fast_sma=self.fast_sma[0], slow_sma=self.slow_sma[0])
@@ -97,6 +100,10 @@ class BreakoutStrategy(BaseStrategy):
 
     def strategy_logic(self):
         """Breakout logic."""
+        # Guard: ensure indicators have required history
+        if len(self.highest) == 0 or len(self.lowest) == 0:
+            return
+
         if not self.position:  # Not in market
             # Buy on breakout above highest high
             if self.data.close[0] > self.highest[-1]:
@@ -225,6 +232,10 @@ class DonchianStrategy(BaseStrategy):
 
     def strategy_logic(self):
         """Donchian channel logic."""
+        # Guard: ensure indicators have sufficient data
+        if len(self.donchian_high) == 0 or len(self.donchian_low) == 0:
+            return
+
         if not self.position:  # Not in market
             # Buy when price hits upper channel
             if self.data.close[0] >= self.donchian_high[-1]:

@@ -125,10 +125,10 @@ class BaseStrategy(bt.Strategy, StrategyMixin):
         self.winning_trades = 0
         self.losing_trades = 0
 
-        # Initialize indicators that all strategies need
-        self.atr = bt.indicators.AverageTrueRange(
-            self.data, period=self.params.atr_period
-        )
+        # Initialize indicators that all strategies need lazily to avoid
+        # backtrader "once" phase errors when the data series is shorter
+        # than indicator periods. Instantiate on-demand in calculate_stop_loss.
+        self.atr = None
 
         # Risk manager object
         self.risk_manager = type('RiskManager', (), {
@@ -214,10 +214,20 @@ class BaseStrategy(bt.Strategy, StrategyMixin):
 
     def calculate_stop_loss(self) -> float:
         """Calculate stop loss price."""
-        if len(self.atr) == 0:
-            return 0.0
+        # Lazily create ATR if enough data exists
+        if self.atr is None:
+            try:
+                if len(self.data) < int(self.params.atr_period):
+                    return 0.0
+                self.atr = bt.indicators.AverageTrueRange(self.data, period=self.params.atr_period)
+            except Exception:
+                return 0.0
 
-        atr_value = self.atr[0]
+        # If ATR still has no values, return conservative stop
+        try:
+            atr_value = self.atr[0]
+        except Exception:
+            return 0.0
         if self.position.size > 0:  # Long position
             return self.data.close[0] - (atr_value * self.params.atr_multiplier)
         elif self.position.size < 0:  # Short position
@@ -270,6 +280,15 @@ class BaseStrategy(bt.Strategy, StrategyMixin):
         if self.position.size != 0:
             self.order = self.close()
             self.log_trade("CLOSE", self.data.close[0])
+
+    # Backwards-compat convenience methods expected by older code/tests
+    def exit_long(self):
+        """Compatibility wrapper for closing long positions."""
+        self.exit_position()
+
+    def exit_short(self):
+        """Compatibility wrapper for closing short positions."""
+        self.exit_position()
 
     def notify_order(self, order):
         """Called when order status changes."""

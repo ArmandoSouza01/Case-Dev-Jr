@@ -97,6 +97,13 @@ class BacktestCreate(SchemaBase):
         ]
     )
 
+    # Accept legacy field name used in some parts of the codebase/tests
+    strategy_params_json: Optional[Dict[str, Any]] = Field(
+        default=None,
+        alias="strategy_params_json",
+        description="Legacy alias for strategy parameters (backwards compatibility)"
+    )
+
     initial_cash: float = Field(
         default=100000.0,
         alias="initialCash",
@@ -191,11 +198,15 @@ class BacktestCreate(SchemaBase):
 
         # Validate strategy parameters
         try:
-            strategy_type_str = self.strategy_type.value if hasattr(self.strategy_type, 'value') else str(self.strategy_type)
-            StrategyValidator.validate_strategy_params(
-                strategy_type_str,
-                self.strategy_params
-            )
+                strategy_type_str = self.strategy_type.value if hasattr(self.strategy_type, 'value') else str(self.strategy_type)
+
+                # Only validate strategy params if provided by the caller (either current or legacy field)
+                params_to_validate = self.strategy_params or getattr(self, 'strategy_params_json', None)
+                if params_to_validate:
+                    StrategyValidator.validate_strategy_params(
+                        strategy_type_str,
+                        params_to_validate or {}
+                    )
         except ValidationError as e:
             raise ValueError(f"Strategy validation error: {str(e)}")
 

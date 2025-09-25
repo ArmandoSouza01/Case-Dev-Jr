@@ -2,6 +2,7 @@
 Mean reversion strategies for Backtrader.
 """
 import backtrader as bt
+import numpy as np
 from .base import BaseStrategy
 
 
@@ -32,9 +33,43 @@ class MeanReversionStrategy(BaseStrategy):
         )
 
         # RSI for confirmation - add safety check
-        self.rsi = bt.indicators.RelativeStrengthIndex(
-            self.data.close, period=self.params.rsi_period
-        )
+        # Backtrader's built-in RSI can divide by zero on perfectly trending data
+        # so we provide a small, safe RSI implementation that adds an epsilon
+        # to the denominator to avoid ZeroDivisionError during once-phase.
+        class SafeRSI(bt.Indicator):
+            lines = ('rsi',)
+            params = (('period', 14),)
+
+            def __init__(self):
+                self.addminperiod(int(self.p.period) + 1)
+
+            def next(self):
+                period = int(self.p.period)
+                # use the indicator's data close line
+                data_close = getattr(self.data, 'close', self.data)
+                if len(data_close) < period + 1:
+                    self.lines.rsi[0] = 50.0
+                    return
+
+                # Gather closing prices for the window (oldest first)
+                closes = [data_close[-i] for i in range(period, -1, -1)][1:]
+                if len(closes) < 2:
+                    self.lines.rsi[0] = 50.0
+                    return
+
+                deltas = np.diff(np.array(closes, dtype=float))
+                gains = np.where(deltas > 0, deltas, 0.0)
+                losses = np.where(deltas < 0, -deltas, 0.0)
+
+                avg_gain = gains.mean() if gains.size > 0 else 0.0
+                avg_loss = losses.mean() if losses.size > 0 else 0.0
+
+                rs = avg_gain / (avg_loss + 1e-8)
+                rsi_val = 100.0 - (100.0 / (1.0 + rs))
+                self.lines.rsi[0] = float(rsi_val)
+
+        # Pass the data feed (not the close line) to avoid LineSeriesStub attribute issues
+        self.rsi = SafeRSI(self.data, period=self.params.rsi_period)
         
         # Add safety check for zero values
         self.price_safety = bt.indicators.Max(self.data.close, 0.01)
@@ -53,6 +88,10 @@ class MeanReversionStrategy(BaseStrategy):
 
     def strategy_logic(self):
         """Mean reversion logic."""
+        # Guard: ensure indicators have values
+        if len(self.bollinger.lines.bot) == 0 or len(self.rsi) == 0 or len(self.sma) == 0:
+            return
+
         if not self.position:  # Not in market
             # Buy when price is below lower BB and RSI is oversold
             if (self.data.close[0] <= self.bollinger.lines.bot[0] and
