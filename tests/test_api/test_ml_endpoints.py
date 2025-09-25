@@ -23,7 +23,7 @@ class TestMLEndpoints:
             "trainWindow": 252
         }
 
-    @patch('app.services.ml_service.MLService')
+    @patch('app.api.endpoints.ml.MLService')
     def test_train_model(self, mock_ml_service, test_client, sample_ml_request):
         """Test ML model training endpoint."""
         # Mock ML service
@@ -53,35 +53,34 @@ class TestMLEndpoints:
         assert "AAPL" in data["message"]
         assert "logistic_regression" in data["message"]
 
-    @patch('app.services.ml_service.MLService')
+    @patch('app.api.endpoints.ml.MLService')
     def test_predict_with_model(self, mock_ml_service, test_client):
         """Test ML model prediction endpoint."""
         mock_service = Mock()
-        mock_service.predict.return_value = {
+        mock_service.predict_direction.return_value = {
             "prediction": "buy",
             "probability": 0.73,
             "confidence": "high"
         }
         mock_ml_service.return_value = mock_service
 
-        prediction_request = {
-            "modelId": "test-model-123",
-            "ticker": "AAPL",
-            "features": {
-                "SMA_20": 150.5,
-                "RSI_14": 65.2,
-                "MACD": 0.35
+        response = test_client.post(
+            "/api/v1/ml/predict",
+            params={
+                "ticker": "AAPL",
+                "model_type": "logistic_regression",
+                "features": ["SMA_20", "RSI_14", "MACD"],
+                "prediction_horizon": 1,
+                "confidence_threshold": 0.6
             }
-        }
-
-        response = test_client.post("/api/v1/ml/predict", json=prediction_request)
+        )
 
         assert response.status_code == 200
         data = response.json()
         assert "prediction" in data
         assert "probability" in data
 
-    @patch('app.services.ml_service.MLService')
+    @patch('app.api.endpoints.ml.MLService')
     def test_get_models_list(self, mock_ml_service, test_client):
         """Test getting list of ML models."""
         mock_service = Mock()
@@ -108,7 +107,7 @@ class TestMLEndpoints:
         assert isinstance(data, list)
         assert len(data) >= 2
 
-    @patch('app.services.ml_service.MLService')
+    @patch('app.api.endpoints.ml.MLService')
     def test_get_model_by_id(self, mock_ml_service, test_client):
         """Test getting specific ML model."""
         mock_service = Mock()
@@ -133,7 +132,7 @@ class TestMLEndpoints:
         assert data["model_id"] == "test-model-123"
         assert "accuracy" in data
 
-    @patch('app.services.ml_service.MLService')
+    @patch('app.api.endpoints.ml.MLService')
     def test_delete_model(self, mock_ml_service, test_client):
         """Test deleting ML model."""
         mock_service = Mock()
@@ -146,7 +145,7 @@ class TestMLEndpoints:
         data = response.json()
         assert "message" in data
 
-    @patch('app.services.ml_service.MLService')
+    @patch('app.api.endpoints.ml.MLService')
     def test_evaluate_model(self, mock_ml_service, test_client):
         """Test ML model evaluation endpoint."""
         mock_service = Mock()
@@ -194,7 +193,7 @@ class TestMLEndpoints:
         response = test_client.post("/api/v1/ml/predict", json=prediction_request)
         assert response.status_code == 422  # Validation error
 
-    @patch('app.services.ml_service.MLService')
+    @patch('app.api.endpoints.ml.MLService')
     def test_get_nonexistent_model(self, mock_ml_service, test_client):
         """Test getting non-existent model."""
         mock_service = Mock()
@@ -204,7 +203,7 @@ class TestMLEndpoints:
         response = test_client.get("/api/v1/ml/models/nonexistent-model")
         assert response.status_code == 500  # Internal server error
 
-    @patch('app.services.ml_service.MLService')
+    @patch('app.api.endpoints.ml.MLService')
     def test_model_feature_importance(self, mock_ml_service, test_client):
         """Test getting model feature importance."""
         mock_service = Mock()
@@ -224,7 +223,7 @@ class TestMLEndpoints:
         assert "features" in data
         assert len(data["features"]) == 3
 
-    @patch('app.services.ml_service.MLService')
+    @patch('app.api.endpoints.ml.MLService')
     def test_retrain_model(self, mock_ml_service, test_client):
         """Test retraining existing model."""
         mock_service = Mock()
@@ -246,7 +245,7 @@ class TestMLEndpoints:
         assert data["model_id"] == "test-model-123"
         assert "accuracy" in data
 
-    @patch('app.services.ml_service.MLService')
+    @patch('app.api.endpoints.ml.MLService')
     def test_batch_prediction(self, mock_ml_service, test_client):
         """Test batch prediction endpoint."""
         mock_service = Mock()
@@ -273,7 +272,7 @@ class TestMLEndpoints:
         assert "predictions" in data
         assert len(data["predictions"]) == 3
 
-    @patch('app.services.ml_service.MLService')
+    @patch('app.api.endpoints.ml.MLService')
     def test_model_performance_metrics(self, mock_ml_service, test_client):
         """Test getting detailed model performance metrics."""
         mock_service = Mock()

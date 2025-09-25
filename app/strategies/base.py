@@ -80,6 +80,14 @@ class StrategyMixin:
     def log_signal(self, signal: str, **kwargs):
         """Log trading signal."""
         self.logger.info(f"Signal: {signal}", **kwargs)
+    
+    def log_info(self, message: str, **kwargs):
+        """Log info message."""
+        self.logger.info(message, **kwargs)
+    
+    def log_error(self, message: str, **kwargs):
+        """Log error message."""
+        self.logger.error(message, **kwargs)
 
     def get_indicator_value(self, indicator, index: int = 0):
         """Safely get indicator value."""
@@ -122,6 +130,14 @@ class BaseStrategy(bt.Strategy, StrategyMixin):
             self.data, period=self.params.atr_period
         )
 
+        # Risk manager object
+        self.risk_manager = type('RiskManager', (), {
+            'max_position_size': 0.1,  # 10% max position size
+            'risk_percent': self.params.risk_percent,
+            'atr_period': self.params.atr_period,
+            'atr_multiplier': self.params.atr_multiplier
+        })()
+
         self.logger.info(
             "Strategy initialized",
             initial_cash=self.params.initial_cash,
@@ -135,6 +151,14 @@ class BaseStrategy(bt.Strategy, StrategyMixin):
 
     def stop(self):
         """Called when the strategy stops."""
+        # Close any open positions
+        if self.position.size > 0:
+            self.logger.info(f"Closing long position of {self.position.size} shares")
+            self.exit_long()
+        elif self.position.size < 0:
+            self.logger.info(f"Closing short position of {self.position.size} shares")
+            self.exit_short()
+            
         win_rate = self.winning_trades / max(self.trade_count, 1) * 100
         self.logger.info(
             "Strategy stopped",
@@ -307,3 +331,5 @@ class SimpleTestStrategy(BaseStrategy):
         """Simple buy and hold for testing."""
         if not self.position and len(self.data) == self.params.min_periods:
             self.enter_long()
+        elif self.position.size > 0 and len(self.data) >= self.params.min_periods + 1:  # Sell after entry
+            self.exit_long()

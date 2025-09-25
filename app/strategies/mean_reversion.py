@@ -31,10 +31,13 @@ class MeanReversionStrategy(BaseStrategy):
             devfactor=self.params.std_dev
         )
 
-        # RSI for confirmation
+        # RSI for confirmation - add safety check
         self.rsi = bt.indicators.RelativeStrengthIndex(
             self.data.close, period=self.params.rsi_period
         )
+        
+        # Add safety check for zero values
+        self.price_safety = bt.indicators.Max(self.data.close, 0.01)
 
         # Simple moving average for exit
         self.sma = bt.indicators.SimpleMovingAverage(
