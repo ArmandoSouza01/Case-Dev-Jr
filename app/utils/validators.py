@@ -250,6 +250,16 @@ class StrategyValidator:
                 'slow': (2, 500),
                 'risk_per_trade': (0.001, 0.1)
             }
+        },
+        'mean_reversion': {
+            'required_params': ['rsi_period'],
+            'optional_params': ['oversold_level', 'overbought_level', 'risk_per_trade'],
+            'param_ranges': {
+                'rsi_period': (5, 50),
+                'oversold_level': (10, 40),
+                'overbought_level': (60, 90),
+                'risk_per_trade': (0.001, 0.1)
+            }
         }
     }
     
@@ -297,6 +307,11 @@ class StrategyValidator:
             },
             'momentum': {
                 'lookback_period': ['lookback']
+            },
+            'mean_reversion': {
+                'rsi_period': ['period'],
+                'oversold_level': ['oversold'],
+                'overbought_level': ['overbought']
             }
         }
 

@@ -68,13 +68,45 @@ async def run_backtest(
             backtest = await backtest_manager.create_backtest(backtest_data)
 
             if async_execution:
-                # Schedule background runner that will open its own session when executing
-                async def _run_bg(bid: str):
-                    async with AsyncSessionLocal() as bg_session:
-                        mgr = BacktestManager(bg_session)
-                        await mgr.run_backtest_async(bid)
+                # Schedule background runner using asyncio task
+                async def _run_bg_async(bid: str):
+                    try:
+                        logger.info("Starting background backtest execution", backtest_id=bid)
+                        # Create completely new session for background task
+                        from app.core.database import engine
+                        from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
 
-                background_tasks.add_task(_run_bg, str(backtest.id))
+                        # Create isolated session maker
+                        BackgroundSessionLocal = async_sessionmaker(
+                            engine,
+                            class_=AsyncSession,
+                            expire_on_commit=False,
+                        )
+
+                        async with BackgroundSessionLocal() as bg_session:
+                            mgr = BacktestManager(bg_session)
+                            await mgr.run_backtest_async(bid)
+                            logger.info("Background backtest completed successfully", backtest_id=bid)
+
+                    except Exception as e:
+                        logger.error("Backtest execution failed", error=e, backtest_id=bid)
+                        # Update backtest status to failed
+                        try:
+                            BackgroundSessionLocal = async_sessionmaker(
+                                engine,
+                                class_=AsyncSession,
+                                expire_on_commit=False,
+                            )
+                            async with BackgroundSessionLocal() as error_session:
+                                error_mgr = BacktestManager(error_session)
+                                await error_mgr.backtest_repo.update(bid, {
+                                    'status': 'failed',
+                                    'error_message': str(e)
+                                })
+                        except Exception as update_error:
+                            logger.error("Failed to update backtest status", error=update_error, backtest_id=bid)
+
+                background_tasks.add_task(_run_bg_async, str(backtest.id))
                 logger.info("Backtest scheduled for async execution", backtest_id=backtest.id)
                 return backtest
             else:

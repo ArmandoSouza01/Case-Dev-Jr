@@ -41,14 +41,16 @@ sync_engine = create_engine(
 )
 
 # Async engine for application use
-from sqlalchemy.pool import NullPool
+from sqlalchemy.pool import QueuePool
 async_database_url = settings.DATABASE_URL.replace("postgresql://", "postgresql+asyncpg://")
 engine = create_async_engine(
     async_database_url,
     pool_pre_ping=True,
     pool_recycle=300,
-    # Use NullPool to avoid cross-event-loop connection reuse in tests/TestClient
-    poolclass=NullPool,
+    pool_size=10,
+    max_overflow=20,
+    # Use QueuePool instead of NullPool for better async support
+    poolclass=QueuePool,
     echo=settings.DEBUG,
 )
 

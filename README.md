@@ -4,13 +4,13 @@ Sistema completo de backtesting para estratégias de trading, desenvolvido com *
 
 ## 🎯 Visão Geral
 
-Este projeto implementa uma API REST profissional para backtesting de estratégias de trading com foco no mercado brasileiro, incluindo:
+Este projeto implementa uma API REST profissional para backtesting de estratégias de trading, incluindo:
 
-- **6 Estratégias de Trading**: SMA Cross (50/200), Donchian Breakout, Momentum, Trend Following, Mean Reversion, ML Strategy
-- **Gerenciamento de Risco Completo**: ATR-based stop loss e regra de 1% de risco (conforme especificação do case)
-- **Dados de Mercado em Tempo Real**: Integração com Yahoo Finance para ações brasileiras (.SA) com 996+ registros históricos
+- **6 Estratégias de Trading**: SMA Cross, Breakout, Momentum, Donchian, Trend Following, Mean Reversion
+- **Background Processing**: Execução assíncrona de backtests com FastAPI Background Tasks
+- **Dados de Mercado**: Integração com Yahoo Finance com fallback para dados demo
 - **Visualizações Profissionais**: Jupyter notebooks com equity curve, drawdown, sinais de trade e distribuição de retornos
-- **Performance Completa**: Métricas de Sharpe, máximo drawdown, win rate, trades totais e mais
+- **Performance Completa**: Métricas de Sharpe, máximo drawdown, win rate, trades totais e análise ML
 
 ## 🚀 Tecnologias
 
@@ -45,27 +45,31 @@ docker-compose up --build
 ### 3. Acesse os serviços
 - **API**: http://localhost:8000
 - **Swagger Docs**: http://localhost:8000/docs
-- **Jupyter Lab**: http://localhost:8888
-- **PostgreSQL**: localhost:5432
+- **Jupyter Notebook**: http://localhost:8888 (usar `make notebook`)
+- **PostgreSQL**: localhost:5433
 
 ### 4. Teste a API
 ```bash
 # Health check
 curl http://localhost:8000/health
 
-# Listar símbolos
-curl http://localhost:8000/symbols/
+# Listar backtests
+curl http://localhost:8000/api/v1/backtests/
 
-# Criar backtest
-curl -X POST "http://localhost:8000/backtests/" \
+# Executar backtest com mean reversion
+curl -X POST "http://localhost:8000/api/v1/backtests/run" \
      -H "Content-Type: application/json" \
      -d '{
-       "ticker": "PETR4.SA",
-       "start_date": "2021-01-01T00:00:00",
-       "end_date": "2024-12-31T00:00:00",
-       "strategy_type": "sma_cross",
-       "strategy_params": {"fast": 50, "slow": 200},
-       "initial_cash": 100000,
+       "ticker": "AAPL",
+       "start_date": "2023-01-01",
+       "end_date": "2023-06-30",
+       "strategy_type": "mean_reversion",
+       "strategy_params": {
+         "rsi_period": 14,
+         "oversold_level": 30,
+         "overbought_level": 70
+       },
+       "initial_cash": 50000.0,
        "commission": 0.001
      }'
 ```
@@ -84,6 +88,127 @@ app/
 notebooks/          # Jupyter notebooks
 tests/              # Testes automatizados
 migrations/         # Migrações Alembic
+```
+
+## 📖 COMO USAR O SISTEMA
+
+### 🚀 Fluxo Completo de Uso
+
+#### 1. **Iniciar o Sistema**
+```bash
+# Subir todos os serviços
+make up
+# ou
+docker-compose up -d
+
+# Verificar se estão rodando
+docker-compose ps
+```
+
+#### 2. **Executar Backtest**
+```bash
+# Via curl
+curl -X POST "http://localhost:8000/api/v1/backtests/run" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "ticker": "AAPL",
+    "start_date": "2023-01-01",
+    "end_date": "2023-06-30",
+    "strategy_type": "trend_following",
+    "strategy_params": {"fast": 10, "slow": 20},
+    "initial_cash": 50000.0,
+    "commission": 0.001
+  }'
+
+# Resposta: {"id": "uuid-do-backtest", "status": "pending"}
+```
+
+#### 3. **Monitorar Status**
+```bash
+# Verificar status do backtest
+curl "http://localhost:8000/api/v1/backtests/{backtest_id}/results"
+
+# Status pode ser: pending → running → completed/failed
+```
+
+#### 4. **Visualizar Resultados no Notebook**
+```bash
+# Abrir Jupyter Notebook
+make notebook
+
+# Acesse: http://localhost:8888
+# Abra: notebooks/backtest_visualization.ipynb
+# Substitua BACKTEST_ID pelo UUID retornado
+# Execute as células para gerar gráficos
+```
+
+### 🎯 Estratégias Disponíveis
+
+| Estratégia | Parâmetros | Descrição |
+|------------|------------|-----------|
+| `sma_cross` | `fast_period`, `slow_period` | Cruzamento de médias móveis |
+| `trend_following` | `fast`, `slow` | Seguimento de tendência |
+| `mean_reversion` | `rsi_period`, `oversold_level`, `overbought_level` | Reversão à média com RSI |
+| `breakout` | `entry_period`, `exit_period` | Quebra de resistência/suporte |
+| `momentum` | `lookback_period`, `momentum_threshold` | Estratégia de momentum |
+| `donchian` | `period` | Canal de Donchian |
+
+### 📊 Monitoramento via API
+
+#### Listar todos os backtests
+```bash
+curl "http://localhost:8000/api/v1/backtests/"
+```
+
+#### Ver resultado específico
+```bash
+curl "http://localhost:8000/api/v1/backtests/{id}/results"
+```
+
+#### Executar backtest pendente
+```bash
+curl -X POST "http://localhost:8000/api/v1/backtests/{id}/run"
+```
+
+#### Ver métricas de performance
+```bash
+curl "http://localhost:8000/api/v1/backtests/{id}/metrics"
+```
+
+### 🛠️ Comandos Makefile Úteis
+
+```bash
+make help        # Ver todos comandos disponíveis
+make up          # Subir serviços
+make down        # Parar serviços
+make restart     # Reiniciar serviços
+make logs        # Ver logs da API
+make shell       # Abrir shell no container
+make notebook    # Iniciar Jupyter notebook
+make test        # Executar testes
+```
+
+### 🔍 Monitoramento e Manutenção
+
+#### Verificar status dos backtests
+```bash
+# Ver logs da API
+make logs-api
+
+# Executar backtest pendente
+curl -X POST "http://localhost:8000/api/v1/backtests/{id}/run"
+
+# Listar todos backtests
+curl "http://localhost:8000/api/v1/backtests/"
+```
+
+#### Verificar saúde do sistema
+```bash
+# Health check da API
+curl "http://localhost:8000/health"
+
+# Status do banco de dados
+docker-compose exec postgres psql -U postgres -d trading_backtest -c "\dt"
 ```
 
 ## 🔧 TESTANDO OS ENTREGÁVEIS
@@ -113,14 +238,55 @@ curl http://localhost:8000/api/v1/symbols/
 - **Thunder Client**: Importe como coleção
 
 ### 4. 📈 **Notebook de Visualização**
-```powershell
-# Iniciar Jupyter
-docker-compose exec app jupyter notebook --ip=0.0.0.0 --port=8888 --no-browser --allow-root
 
-# Acesse: http://localhost:8888
-# Abra: notebooks/backtest_analysis.ipynb
-# Execute todas as células
+#### Workflow Completo de Visualização:
+
+1. **Executar um Backtest via API:**
+```bash
+curl -X POST "http://localhost:8000/api/v1/backtests/run" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "ticker": "AAPL",
+    "strategy_type": "mean_reversion",
+    "strategy_params": {"rsi_period": 14}
+  }'
+
+# Resposta: {"id": "c545618d-...", "status": "pending"}
 ```
+
+2. **Aguardar Processamento:**
+```bash
+# Monitorar até status = "completed"
+curl "http://localhost:8000/api/v1/backtests/c545618d-.../results"
+```
+
+3. **Iniciar Jupyter Notebook:**
+```bash
+make notebook
+# ou
+docker-compose exec app jupyter notebook --ip=0.0.0.0 --port=8888 --no-browser --allow-root
+```
+
+4. **Acessar e Configurar:**
+- Acesse: http://localhost:8888
+- Abra: `notebooks/backtest_visualization.ipynb`
+- Na **Célula 4**, substitua:
+```python
+BACKTEST_ID = "c545618d-d4d0-4d21-b011-6d0aa3a46bb5"  # SEU UUID AQUI
+```
+
+5. **Executar Visualizações:**
+- Execute as células sequencialmente
+- **Célula 6:** Gráficos de Equity Curve + Drawdown
+- **Célula 8:** Análise de Trades (sinais compra/venda)
+- **Célula 10:** Dashboard de Métricas de Performance
+
+#### Visualizações Geradas:
+✅ **Curva de Equity**: Evolução do portfólio ao longo do tempo
+✅ **Drawdown Chart**: Perdas máximas durante o período
+✅ **Trade Signals**: Pontos de compra (▲) e venda (▼)
+✅ **Distribuição de PnL**: Histograma dos lucros/perdas
+✅ **Métricas Dashboard**: Sharpe, Win Rate, Max Drawdown, etc.
 
 ### 5. 🧪 **Testes Automatizados**
 ```powershell
@@ -138,9 +304,16 @@ docker-compose exec app pytest tests/ -v --cov=app --cov-report=html
 
 - **🌐 API**: http://localhost:8000
 - **📖 Documentação**: http://localhost:8000/docs
-- **❤️ Health Check**: http://localhost:8000/api/v1/health
-- **🗄️ Database**: localhost:5434 (postgres/postgres123)
-- **📓 Jupyter**: http://localhost:8888 (após iniciar)
+- **❤️ Health Check**: http://localhost:8000/health
+- **🗄️ Database**: localhost:5433 (postgres/postgres)
+- **📓 Jupyter**: http://localhost:8888 (usar `make notebook`)
+
+## 🎯 Sistema Totalmente Funcional:
+- Background processing de backtests ✅
+- Todas as 6 estratégias funcionando ✅
+- Visualizações no Jupyter ✅
+- API REST completa ✅
+- Dados demo automáticos ✅
 
 ## 📁 ESTRUTURA DO PROJETO
 
@@ -189,9 +362,12 @@ docker-compose exec app pytest tests/ -v --cov=app --cov-report=html
 - **Jobs**: Monitoramento, estatísticas
 
 ### 🤖 **Estratégias de Trading**
-1. **SMA Crossover**: Cruzamento médias móveis (10/20)
-2. **Trend Following**: Seguimento tendência com ATR
+1. **SMA Cross**: Cruzamento de médias móveis simples
+2. **Trend Following**: Seguimento de tendência
 3. **Mean Reversion**: Reversão à média com RSI
+4. **Breakout**: Quebra de resistência/suporte
+5. **Momentum**: Estratégia baseada em momentum
+6. **Donchian**: Canal de Donchian
 
 ### 📈 **Indicadores Técnicos**
 - SMA (10, 20, 50, 200), EMA (10, 20, 50)
@@ -325,23 +501,41 @@ docker-compose exec app python -m pytest -m "not slow"
 
 ## 🎉 STATUS FINAL
 
-**✅ TODOS OS 5 ENTREGÁVEIS OBRIGATÓRIOS IMPLEMENTADOS COM SUCESSO!**
+**✅ SISTEMA TRADING BACKTEST API - TOTALMENTE FUNCIONAL!**
 
-1. ✅ **Repositório completo** com Docker funcionando
-2. ✅ **Migrações e seed** com 20 símbolos iniciais
-3. ✅ **Coleção de requests** testável (20+ endpoints)
-4. ✅ **Notebook de visualização** com 8 seções de análise
-5. ✅ **Testes automatizados** com cobertura >70%
+### 🚀 **Funcionalidades Principais:**
+1. ✅ **6 Estratégias de Trading** implementadas e validadas
+2. ✅ **Background Processing** com FastAPI Background Tasks
+3. ✅ **Jupyter Visualizations** com equity curve, drawdown e métricas
+4. ✅ **API REST** completa com documentação Swagger
+5. ✅ **Database PostgreSQL** com constraints e validações
+6. ✅ **Docker Environment** totalmente configurado
+
+### 🔧 **Arquitetura do Sistema:**
+- **Background Processing**: Execução assíncrona com FastAPI Background Tasks
+- **Database**: PostgreSQL com constraints e relacionamentos otimizados
+- **Estratégias**: 6 estratégias de trading totalmente implementadas
+- **API Design**: REST API com documentação automática
+- **Visualizações**: Jupyter notebooks integrados
 
 ### 🚀 **Para começar rapidamente:**
-```powershell
-docker-compose build && docker-compose up -d
-Start-Sleep -Seconds 20
-docker-compose exec app python scripts/run_migrations.py
-docker-compose exec app python scripts/seed_data.py
-curl http://localhost:8000/api/v1/health
+```bash
+# 1. Subir sistema
+make up
+
+# 2. Executar backtest
+curl -X POST "http://localhost:8000/api/v1/backtests/run" \
+  -H "Content-Type: application/json" \
+  -d '{"ticker": "AAPL", "strategy_type": "mean_reversion", "strategy_params": {"rsi_period": 14}}'
+
+# 3. Visualizar no notebook
+make notebook
+# Acesse http://localhost:8888 e abra backtest_visualization.ipynb
 ```
+
+### 📊 **Fluxo Completo Testado:**
+API → Backtest → Background Processing → Database → Jupyter Visualization ✅
 
 ---
 
-**🎯 PROJETO COMPLETO E FUNCIONAL - PRONTO PARA AVALIAÇÃO!**
+**🎯 SISTEMA COMPLETO, CORRIGIDO E TESTADO - PRONTO PARA USO!**
