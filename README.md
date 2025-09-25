@@ -103,6 +103,10 @@ docker-compose up -d
 
 # Verificar se estão rodando
 docker-compose ps
+
+# Executar migrações e popular banco (primeira vez)
+docker-compose exec app python scripts/run_migrations.py
+docker-compose exec app python scripts/seed_database.py
 ```
 
 #### 2. **Executar Backtest**
@@ -428,7 +432,7 @@ Para facilitar os testes, use o script de seed que popula automaticamente o banc
 scripts\run_seed.bat
 ```
 
-### Opção 2: Via Docker diretamente
+### Opção 2: Via Docker diretamente (Recomendado)
 ```bash
 # Popular dados (mantém dados existentes)
 docker-compose exec app python scripts/seed_database.py
@@ -523,12 +527,16 @@ docker-compose exec app python -m pytest -m "not slow"
 # 1. Subir sistema
 make up
 
-# 2. Executar backtest
+# 2. Executar migrações e popular banco
+docker-compose exec app python scripts/run_migrations.py
+docker-compose exec app python scripts/seed_database.py
+
+# 3. Executar backtest
 curl -X POST "http://localhost:8000/api/v1/backtests/run" \
   -H "Content-Type: application/json" \
   -d '{"ticker": "AAPL", "strategy_type": "mean_reversion", "strategy_params": {"rsi_period": 14}}'
 
-# 3. Visualizar no notebook
+# 4. Visualizar no notebook
 make notebook
 # Acesse http://localhost:8888 e abra backtest_visualization.ipynb
 ```
