@@ -2,6 +2,7 @@
 Symbol management endpoints.
 """
 from typing import List, Optional
+from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -60,20 +61,6 @@ async def list_symbols(
         }
 
 
-@router.get("/{symbol_id}", response_model=SymbolResponse)
-async def get_symbol(
-    symbol_id: str,
-    _session: AsyncSession = Depends(get_async_session)
-):
-    """Get a specific symbol by ID."""
-    async with (await _open_session_from_dep(_session)) as session:
-        symbol_service = SymbolService(session)
-        symbol = await symbol_service.symbol_repo.get_by_id(symbol_id)
-        if not symbol:
-            raise HTTPException(status_code=404, detail=f"Symbol {symbol_id} not found")
-        return symbol_service._to_symbol_response(symbol)
-
-
 @router.post("/", response_model=SymbolResponse, status_code=201)
 async def create_symbol(
     symbol_data: SymbolCreate,
@@ -93,51 +80,6 @@ async def create_symbol(
             if isinstance(e, DuplicateError):
                 raise HTTPException(status_code=409, detail=str(e))
             raise HTTPException(status_code=500, detail=f"Failed to create symbol: {str(e)}")
-
-
-@router.put("/{symbol_id}", response_model=SymbolResponse)
-async def update_symbol(
-    symbol_id: str,
-    symbol_data: SymbolUpdate,
-    _session: AsyncSession = Depends(get_async_session)
-):
-    """Update an existing symbol by ID."""
-    async with (await _open_session_from_dep(_session)) as session:
-        symbol_service = SymbolService(session)
-
-        # Check if symbol exists
-        existing_symbol = await symbol_service.symbol_repo.get_by_id(symbol_id)
-        if not existing_symbol:
-            raise HTTPException(status_code=404, detail=f"Symbol {symbol_id} not found")
-
-        try:
-            updated_symbol = await symbol_service.symbol_repo.update(symbol_id, symbol_data)
-            return symbol_service._to_symbol_response(updated_symbol)
-        except ValueError as e:
-            raise HTTPException(status_code=400, detail=str(e))
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Failed to update symbol: {str(e)}")
-
-
-@router.delete("/{symbol_id}", response_model=SuccessResponse)
-async def delete_symbol(
-    symbol_id: str,
-    _session: AsyncSession = Depends(get_async_session)
-):
-    """Delete a symbol by ID."""
-    async with (await _open_session_from_dep(_session)) as session:
-        symbol_service = SymbolService(session)
-
-        # Check if symbol exists
-        existing_symbol = await symbol_service.symbol_repo.get_by_id(symbol_id)
-        if not existing_symbol:
-            raise HTTPException(status_code=404, detail=f"Symbol {symbol_id} not found")
-
-        try:
-            await symbol_service.symbol_repo.delete(symbol_id)
-            return SuccessResponse(message=f"Symbol {symbol_id} deleted successfully")
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Failed to delete symbol: {str(e)}")
 
 
 @router.get("/{ticker}/validate", response_model=dict)
@@ -201,3 +143,63 @@ async def list_currencies(
             return currencies
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Failed to get currencies: {str(e)}")
+
+
+# --- Dynamic UUID-based endpoints (placed after static routes to avoid path conflicts) ---
+@router.get("/{symbol_id}", response_model=SymbolResponse)
+async def get_symbol(
+    symbol_id: UUID,
+    _session: AsyncSession = Depends(get_async_session)
+):
+    """Get a specific symbol by ID."""
+    async with (await _open_session_from_dep(_session)) as session:
+        symbol_service = SymbolService(session)
+        symbol = await symbol_service.symbol_repo.get_by_id(symbol_id)
+        if not symbol:
+            raise HTTPException(status_code=404, detail=f"Symbol {symbol_id} not found")
+        return symbol_service._to_symbol_response(symbol)
+
+
+@router.put("/{symbol_id}", response_model=SymbolResponse)
+async def update_symbol(
+    symbol_id: UUID,
+    symbol_data: SymbolUpdate,
+    _session: AsyncSession = Depends(get_async_session)
+):
+    """Update an existing symbol by ID."""
+    async with (await _open_session_from_dep(_session)) as session:
+        symbol_service = SymbolService(session)
+
+        # Check if symbol exists
+        existing_symbol = await symbol_service.symbol_repo.get_by_id(symbol_id)
+        if not existing_symbol:
+            raise HTTPException(status_code=404, detail=f"Symbol {symbol_id} not found")
+
+        try:
+            updated_symbol = await symbol_service.symbol_repo.update(symbol_id, symbol_data)
+            return symbol_service._to_symbol_response(updated_symbol)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Failed to update symbol: {str(e)}")
+
+
+@router.delete("/{symbol_id}", response_model=SuccessResponse)
+async def delete_symbol(
+    symbol_id: UUID,
+    _session: AsyncSession = Depends(get_async_session)
+):
+    """Delete a symbol by ID."""
+    async with (await _open_session_from_dep(_session)) as session:
+        symbol_service = SymbolService(session)
+
+        # Check if symbol exists
+        existing_symbol = await symbol_service.symbol_repo.get_by_id(symbol_id)
+        if not existing_symbol:
+            raise HTTPException(status_code=404, detail=f"Symbol {symbol_id} not found")
+
+        try:
+            await symbol_service.symbol_repo.delete(symbol_id)
+            return SuccessResponse(message=f"Symbol {symbol_id} deleted successfully")
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Failed to delete symbol: {str(e)}")

@@ -15,6 +15,7 @@ from app.schemas.backtest_schemas import (
 )
 from app.schemas.base import SuccessResponse, ErrorResponse, PaginationParams
 from app.services.backtest_service import BacktestManager
+from app.core.database import AsyncSessionLocal
 from app.services.base import NotFoundError, BacktestServiceException
 from app.utils.logging import get_logger
 
@@ -29,9 +30,11 @@ async def create_backtest(
 ):
     """Create a backtest without running it."""
     try:
-        manager = BacktestManager(db)
-        backtest = await manager.create_backtest(backtest_data)
-        return backtest
+        # Use app's AsyncSessionLocal to avoid cross-event-loop AsyncSession problems
+        async with AsyncSessionLocal() as session:
+            manager = BacktestManager(session)
+            backtest = await manager.create_backtest(backtest_data)
+            return backtest
     except NotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except BacktestServiceException as e:
@@ -57,24 +60,28 @@ async def run_backtest(
     try:
         logger.info("Creating and running backtest", ticker=backtest_data.ticker)
 
-        backtest_manager = BacktestManager(db)
+        # Use a fresh application session for request handling to avoid cross-loop issues
+        async with AsyncSessionLocal() as session:
+            backtest_manager = BacktestManager(session)
 
-        # Create backtest
-        backtest = await backtest_manager.create_backtest(backtest_data)
+            # Create backtest
+            backtest = await backtest_manager.create_backtest(backtest_data)
 
-        if async_execution:
-            # Run in background
-            background_tasks.add_task(
-                backtest_manager.run_backtest_async,
-                str(backtest.id)
-            )
-            logger.info("Backtest scheduled for async execution", backtest_id=backtest.id)
-            return backtest
-        else:
-            # Run synchronously
-            result = await backtest_manager.run_backtest_async(str(backtest.id))
-            logger.info("Backtest completed synchronously", backtest_id=backtest.id)
-            return result
+            if async_execution:
+                # Schedule background runner that will open its own session when executing
+                async def _run_bg(bid: str):
+                    async with AsyncSessionLocal() as bg_session:
+                        mgr = BacktestManager(bg_session)
+                        await mgr.run_backtest_async(bid)
+
+                background_tasks.add_task(_run_bg, str(backtest.id))
+                logger.info("Backtest scheduled for async execution", backtest_id=backtest.id)
+                return backtest
+            else:
+                # Run synchronously within the same session
+                result = await backtest_manager.run_backtest_async(str(backtest.id))
+                logger.info("Backtest completed synchronously", backtest_id=backtest.id)
+                return result
 
     except NotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
@@ -107,50 +114,52 @@ async def list_backtests(
                    status_filter=status_filter,
                    ticker_filter=ticker_filter)
 
-        backtest_manager = BacktestManager(db)
+        # Open a fresh session from the app's AsyncSessionLocal to avoid cross-loop sessions
+        async with AsyncSessionLocal() as session:
+            backtest_manager = BacktestManager(session)
 
-        # Convert to skip/limit
-        skip = (page - 1) * size
+            # Convert to skip/limit
+            skip = (page - 1) * size
 
-        # Get backtests (simplified - would implement filtering in repository)
-        backtests = await backtest_manager.backtest_repo.get_all(
-            skip=skip, limit=size
-        )
-
-        # Convert to summary format
-        backtest_summaries = []
-        for bt in backtests:
-            summary = BacktestSummary(
-                id=bt.id,
-                created_at=bt.created_at,
-                updated_at=bt.updated_at,
-                ticker=bt.ticker,
-                start_date=bt.start_date.date() if hasattr(bt.start_date, 'date') else bt.start_date,
-                end_date=bt.end_date.date() if hasattr(bt.end_date, 'date') else bt.end_date,
-                strategy_type=bt.strategy_type,
-                initial_cash=float(bt.initial_cash),
-                commission=float(bt.commission),
-                status=bt.status
+            # Get backtests (simplified - would implement filtering in repository)
+            backtests = await backtest_manager.backtest_repo.get_all(
+                skip=skip, limit=size
             )
-            backtest_summaries.append(summary)
 
-        # Get total count (simplified)
-        total = len(backtests)  # Would implement proper count in repository
+            # Convert to summary format
+            backtest_summaries = []
+            for bt in backtests:
+                summary = BacktestSummary(
+                    id=bt.id,
+                    created_at=bt.created_at,
+                    updated_at=bt.updated_at,
+                    ticker=bt.ticker,
+                    start_date=bt.start_date.date() if hasattr(bt.start_date, 'date') else bt.start_date,
+                    end_date=bt.end_date.date() if hasattr(bt.end_date, 'date') else bt.end_date,
+                    strategy_type=bt.strategy_type,
+                    initial_cash=float(bt.initial_cash),
+                    commission=float(bt.commission),
+                    status=bt.status
+                )
+                backtest_summaries.append(summary)
 
-        # Pagination metadata
-        pagination_meta = {
-            "page": page,
-            "size": size,
-            "total": total,
-            "pages": (total + size - 1) // size,
-            "has_next": page * size < total,
-            "has_prev": page > 1
-        }
+            # Get total count (simplified)
+            total = len(backtests)  # Would implement proper count in repository
 
-        return BacktestListResponse(
-            data=backtest_summaries,
-            meta=pagination_meta
-        )
+            # Pagination metadata
+            pagination_meta = {
+                "page": page,
+                "size": size,
+                "total": total,
+                "pages": (total + size - 1) // size,
+                "has_next": page * size < total,
+                "has_prev": page > 1
+            }
+
+            return BacktestListResponse(
+                data=backtest_summaries,
+                meta=pagination_meta
+            )
 
     except Exception as e:
         logger.error("Error listing backtests", error=e)

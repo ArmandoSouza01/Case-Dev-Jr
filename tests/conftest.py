@@ -88,10 +88,15 @@ async def test_session(test_session_maker) -> AsyncGenerator[AsyncSession, None]
 
 
 @pytest.fixture
-def override_get_session(test_session):
-    """Override the get_session dependency."""
-    def _override_get_session():
-        return test_session
+def override_get_session(test_session_maker):
+    """Override get_async_session dependency to yield a fresh session from the
+    test session maker. This creates sessions in the app's thread/event loop
+    (when TestClient runs the app) and avoids 'Future attached to a different
+    loop' errors caused by handing pytest-created sessions into the app.
+    """
+    async def _override_get_session():
+        async with test_session_maker() as session:
+            yield session
 
     return _override_get_session
 
