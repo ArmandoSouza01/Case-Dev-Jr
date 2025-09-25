@@ -53,31 +53,39 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 # Create FastAPI application
 app = FastAPI(
     title="Trading Backtest API",
-    description="""
-    ## Advanced Trading Backtesting API with FastAPI and Backtrader
-
-    This API provides comprehensive functionality for backtesting trading strategies, managing financial data, and analyzing performance metrics.
-
-    ### Key Features:
-    * **Symbol Management**: Create, update, and manage financial symbols (stocks, ETFs, etc.)
-    * **Data Management**: Sync price data from Yahoo Finance and calculate technical indicators
-    * **Backtesting Engine**: Run backtests using various trading strategies (trend following, mean reversion, etc.)
-    * **Job Scheduling**: Automated data updates and system maintenance tasks
-    * **Data Quality**: Comprehensive data quality analysis and statistics
-
-    ### API Organization:
-    * **Health**: System health and status monitoring endpoints
-    * **Symbols**: Financial symbol management and validation
-    * **Data**: Price data synchronization, indicators, and quality metrics
-    * **Backtests**: Trading strategy backtesting and results analysis
-    * **Jobs**: Background job management and scheduling
-
-    ### Getting Started:
-    1. Use `/api/v1/symbols/` to manage financial symbols
-    2. Use `/api/v1/data/prices/sync` to synchronize price data
-    3. Use `/api/v1/backtests/run` to execute trading strategies
-    4. Use `/api/v1/backtests/{id}/results` to analyze performance
-    """,
+            description=(
+                    "<div style='font-family: Arial, Helvetica, sans-serif; line-height:1.4'>"
+                    "<h1 style='font-size:1.6rem;margin-bottom:0.2rem'>🚀 API Avançada de Backtesting</h1>"
+                    "<p style='color:#333;margin-top:0.2rem'>API REST para gerenciar símbolos e dados de mercado, executar backtests reprodutíveis e analisar resultados. Projetada para uso em pesquisa e produção.</p>"
+                    "<hr style='border:none;height:1px;background:#eaeaea;margin:8px 0'/>"
+                    "<h2 style='font-size:1.1rem;margin:8px 0'>🔍 Como funciona</h2>"
+                    "<ul style='margin:6px 0 12px 20px;color:#222'>"
+                    "<li><strong>📦 Symbols</strong> — cadastro e validação de instrumentos (ações, ETFs, futuros).</li>"
+                    "<li><strong>📥 Ingestão</strong> — sincronização histórica (Yahoo), reamostragem e limpeza de gaps.</li>"
+                    "<li><strong>📊 Indicadores</strong> — cálculo de SMA, EMA, RSI, Bollinger e outros.</li>"
+                    "<li><strong>⚙️ Backtest</strong> — preparar dados → configurar estratégia → executar → coletar métricas.</li>"
+                    "</ul>"
+                    "<h2 style='font-size:1.1rem;margin:8px 0'>🔧 Componentes</h2>"
+                    "<div style='display:flex;gap:12px;flex-wrap:wrap;margin-bottom:8px'>"
+                    "<span style='background:#f4f6f8;padding:6px 8px;border-radius:6px'>API: FastAPI (/docs)</span>"
+                    "<span style='background:#f4f6f8;padding:6px 8px;border-radius:6px'>Backtester: Backtrader</span>"
+                    "<span style='background:#f4f6f8;padding:6px 8px;border-radius:6px'>Scheduler: jobs assíncronos</span>"
+                    "</div>"
+                    "<details style='margin-bottom:8px'><summary style='cursor:pointer'>💡 Exemplos rápidos</summary>"
+                    "<div style='margin-top:8px'>"
+                    "<div style='margin-bottom:6px'><strong>Criar símbolo</strong>: <code>POST /api/v1/symbols</code> — <code>{\"symbol\":\"AAPL\",\"exchange\":\"NASDAQ\",\"timezone\":\"US/Eastern\"}</code></div>"
+                    "<div style='margin-bottom:6px'><strong>Sincronizar preços</strong>: <code>POST /api/v1/data/prices/sync</code> — <code>{\"symbol\":\"AAPL\",\"start\":\"2020-01-01\",\"end\":\"2024-12-31\"}</code></div>"
+                    "<div style='margin-bottom:6px'><strong>Rodar backtest</strong>: <code>POST /api/v1/backtests/run</code> — <code>{\"strategy\":\"mean_reversion\",\"symbol\":\"AAPL\",\"cash\":10000}</code></div>"
+                    "</div></details>"
+                    "<h3 style='margin-top:4px'>📌 Boas práticas</h3>"
+                    "<ul style='margin-left:20px'>"
+                    "<li>Mantenha exchange/timezone corretos.</li>"
+                    "<li>Defina custos e slippage para maior realismo.</li>"
+                    "<li>Agende syncs regulares para manter dados atualizados.</li>"
+                    "</ul>"
+                    "<p style='color:#666;margin-top:6px'>Abra <code>/docs</code> para experimentar exemplos interativos. Em produção, habilite <code>/metrics</code>.</p>"
+                    "</div>"
+            ),
     version="1.0.0",
     docs_url="/docs" if settings.ENVIRONMENT != "production" else None,
     redoc_url="/redoc" if settings.ENVIRONMENT != "production" else None,
@@ -154,73 +162,3 @@ app.include_router(
     tags=["⚙️ Jobs & Scheduling"],
     responses={404: {"description": "Job not found"}}
 )
-
-
-@app.exception_handler(Exception)
-async def global_exception_handler(request: Request, exc: Exception):
-    """
-    Global exception handler.
-    """
-    logger.error(
-        "Unhandled exception",
-        exc_info=exc,
-        path=request.url.path,
-        method=request.method,
-    )
-    return JSONResponse(
-        status_code=500,
-        content={"detail": "Internal server error"},
-    )
-
-
-@app.get("/health", tags=["🏥 Health"], summary="Quick Health Check",
-         description="Simple health check endpoint for load balancers and monitoring systems.")
-async def health_check():
-    """
-    Quick health check endpoint for external monitoring.
-
-    Returns basic system status information including version and environment.
-    This endpoint is optimized for frequent calls from load balancers and monitoring tools.
-    """
-    return {
-        "status": "healthy",
-        "version": app.version,
-        "environment": settings.ENVIRONMENT,
-    }
-
-
-@app.get("/", tags=["📋 Info"], summary="API Information",
-         description="Root endpoint providing API overview and navigation links.")
-async def root():
-    """
-    API root endpoint providing basic information and navigation.
-
-    Returns:
-    - API name and version
-    - Links to documentation
-    - Quick health check endpoint
-    - Environment information
-
-    This is typically the first endpoint users visit to understand the API structure.
-    """
-    return {
-        "message": "Trading Backtest API",
-        "version": app.version,
-        "docs": "/docs",
-        "health": "/health",
-        "api_base": "/api/v1",
-        "environment": settings.ENVIRONMENT,
-    }
-
-
-if __name__ == "__main__":
-    import uvicorn
-    
-    uvicorn.run(
-        "app.main:app",
-        host=settings.API_HOST,
-        port=settings.API_PORT,
-        reload=settings.API_RELOAD,
-        workers=settings.API_WORKERS if not settings.API_RELOAD else 1,
-        log_level=settings.LOG_LEVEL.lower(),
-    )
