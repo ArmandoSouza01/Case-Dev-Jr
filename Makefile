@@ -62,7 +62,7 @@ test:
 	docker-compose exec app pytest
 
 test-cov:
-	docker-compose exec app python scripts/run_tests.py
+	docker-compose exec app python scripts/run_tests.py coverage
 
 test-local:
 	pytest

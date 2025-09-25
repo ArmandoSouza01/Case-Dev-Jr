@@ -15,6 +15,7 @@ from app.main import app
 from app.models.base import Base
 from app.core.config import settings
 from app.core.database import get_async_session
+from app.jobs.scheduler import job_scheduler
 
 
 # Test database URL (match docker-compose PostgreSQL service)
@@ -271,3 +272,20 @@ def pytest_configure(config):
     config.addinivalue_line(
         "markers", "slow: mark test as slow running"
     )
+
+
+
+@pytest.fixture(autouse=True)
+def disable_scheduler_during_tests(monkeypatch):
+    """Autouse fixture: monkeypatch job_scheduler.start/stop to no-op during tests.
+
+    This prevents the AsyncIOScheduler from being started in the application's
+    lifespan during TestClient or AsyncClient runs, which can cause event-loop
+    conflicts in pytest.
+    """
+    async def _noop(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(job_scheduler, 'start', _noop)
+    monkeypatch.setattr(job_scheduler, 'stop', _noop)
+    yield

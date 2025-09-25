@@ -88,6 +88,18 @@ def main():
             print("  - HTML: ./htmlcov/index.html")
             print("  - XML: ./coverage.xml")
             print(f"{'='*60}")
+        else:
+            # Even if tests failed, still attempt to generate coverage reports
+            print("\n⚠️ Tests failed. Attempting to generate coverage reports anyway...")
+            try:
+                # Generate XML and HTML reports from .coverage data if available
+                subprocess.run(["python", "-m", "coverage", "xml"], check=False)
+                subprocess.run(["python", "-m", "coverage", "html"], check=False)
+                print("Coverage reports generated (may be partial):")
+                print("  - HTML: ./htmlcov/index.html")
+                print("  - XML: ./coverage.xml")
+            except Exception as e:
+                print(f"Failed to generate coverage reports: {e}")
 
     elif test_type == "all":
         # Run all tests with coverage
