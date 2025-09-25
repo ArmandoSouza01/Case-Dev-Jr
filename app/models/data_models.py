@@ -57,6 +57,7 @@ class Price(BaseModel):
     # Constraints
     __table_args__ = (
         Index('idx_price_symbol_date', 'symbol_id', 'date'),
+        UniqueConstraint('symbol_id', 'date', name='uq_price_symbol_date'),
     )
 
     def __repr__(self) -> str:
