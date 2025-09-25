@@ -336,7 +336,8 @@ class JobScheduler:
             try:
                 db_start = datetime.now()
                 async with AsyncSessionLocal() as session:
-                    result = await session.execute("SELECT 1")
+                    from sqlalchemy import text
+                    result = await session.execute(text("SELECT 1"))
                     result.fetchone()
 
                 db_latency = (datetime.now() - db_start).total_seconds() * 1000

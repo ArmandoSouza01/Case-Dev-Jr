@@ -2,7 +2,7 @@
 Simplified data models following the original case schema.
 """
 from datetime import datetime
-from sqlalchemy import Column, String, DateTime, Numeric, Integer, ForeignKey, Index, UniqueConstraint
+from sqlalchemy import Column, String, DateTime, Numeric, Integer, BigInteger, ForeignKey, Index, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
@@ -49,7 +49,7 @@ class Price(BaseModel):
     high = Column(Numeric(precision=12, scale=4), nullable=False, comment="Highest price")
     low = Column(Numeric(precision=12, scale=4), nullable=False, comment="Lowest price")
     close = Column(Numeric(precision=12, scale=4), nullable=False, comment="Closing price")
-    volume = Column(Integer, nullable=True, default=0, comment="Trading volume")
+    volume = Column(BigInteger, nullable=True, default=0, comment="Trading volume")
 
     # Relationships
     symbol = relationship("Symbol", back_populates="prices", lazy="selectin")
