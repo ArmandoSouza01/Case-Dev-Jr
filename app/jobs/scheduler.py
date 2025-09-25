@@ -12,7 +12,7 @@ from apscheduler.jobstores.memory import MemoryJobStore
 from apscheduler.executors.asyncio import AsyncIOExecutor
 
 from app.core.config import settings
-from app.core.database import get_async_session
+from app.core.database import get_async_session, AsyncSessionLocal
 from app.services.data_service import SymbolService, PriceService, IndicatorService
 from app.services.base import ServiceException
 from app.utils.logging import get_logger
@@ -232,7 +232,7 @@ class JobScheduler:
         try:
             logger.info("Starting daily indicators job")
 
-            async with get_async_session() as session:
+            async with AsyncSessionLocal() as session:
                 symbol_service = SymbolService(session)
                 price_service = PriceService(session)
                 indicator_service = IndicatorService(session)
@@ -335,7 +335,7 @@ class JobScheduler:
             # Test database connectivity
             try:
                 db_start = datetime.now()
-                async with get_async_session() as session:
+                async with AsyncSessionLocal() as session:
                     result = await session.execute("SELECT 1")
                     result.fetchone()
 
@@ -393,7 +393,7 @@ class JobScheduler:
             # Get commonly traded symbols for sync
             common_symbols = ["PETR4.SA", "VALE3.SA", "ITUB4.SA", "BBDC4.SA", "AAPL", "MSFT"]
 
-            async with get_async_session() as session:
+            async with AsyncSessionLocal() as session:
                 price_service = PriceService(session)
 
                 results = {
@@ -402,8 +402,12 @@ class JobScheduler:
                     'total_records': 0
                 }
 
-                for ticker in common_symbols:
+                for i, ticker in enumerate(common_symbols):
                     try:
+                        # Add delay between requests to avoid rate limiting
+                        if i > 0:  # Skip delay for first symbol
+                            await asyncio.sleep(2)  # 2-second delay between symbols
+
                         from app.schemas.data_schemas import DataSyncRequest
                         from datetime import date, timedelta
 

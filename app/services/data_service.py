@@ -5,9 +5,13 @@ import asyncio
 from datetime import datetime, date, timedelta
 from typing import Optional, List, Dict, Any, Tuple
 import hashlib
+import time
+import random
+from urllib.parse import urljoin
 
 import yfinance as yf
 import pandas as pd
+import requests
 # import ta  # Temporarily disabled - will implement basic indicators manually
 from sqlalchemy import select, and_, or_
 from sqlalchemy.dialects.postgresql import insert
@@ -193,11 +197,79 @@ class IndicatorRepository(BaseRepository[Indicator]):
 
 class YahooFinanceService(BaseService):
     """Service for Yahoo Finance data integration."""
-    
+
     def __init__(self, db_session: Optional[AsyncSession] = None):
         super().__init__(db_session)
         self.cache_ttl = 3600  # 1 hour cache
-    
+        self.last_request_time = 0
+        self.min_delay = 1.0  # Minimum delay between requests (seconds)
+        self.session = requests.Session()
+        self._configure_session()
+
+    def _configure_session(self):
+        """Configure requests session with proper headers and settings."""
+        # Set headers to mimic a regular browser
+        self.session.headers.update({
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+            'Accept-Language': 'en-US,en;q=0.5',
+            'Accept-Encoding': 'gzip, deflate',
+            'Connection': 'keep-alive',
+            'Upgrade-Insecure-Requests': '1',
+        })
+        # Configure timeout and retry settings
+        self.session.timeout = 30
+
+    async def _rate_limit(self):
+        """Apply rate limiting to prevent 429 errors."""
+        current_time = time.time()
+        time_since_last = current_time - self.last_request_time
+
+        if time_since_last < self.min_delay:
+            sleep_time = self.min_delay - time_since_last
+            # Add small random jitter to avoid thundering herd
+            sleep_time += random.uniform(0, 0.5)
+            await asyncio.sleep(sleep_time)
+
+        self.last_request_time = time.time()
+
+    async def _retry_with_backoff(self, func, *args, max_retries=3, **kwargs):
+        """Retry function with exponential backoff."""
+        for attempt in range(max_retries):
+            try:
+                await self._rate_limit()
+                # Run the synchronous function in thread pool
+                loop = asyncio.get_event_loop()
+                return await loop.run_in_executor(None, func, *args)
+            except Exception as e:
+                if attempt == max_retries - 1:
+                    raise e
+
+                # Exponential backoff with jitter
+                delay = (2 ** attempt) + random.uniform(0, 1)
+                self.log_warning(f"Attempt {attempt + 1} failed, retrying in {delay:.2f}s",
+                               error=str(e))
+                await asyncio.sleep(delay)
+
+        raise Exception("Max retries exceeded")
+
+    def _download_yfinance_data(self, ticker: str, start_date: date, end_date: date, interval: str) -> pd.DataFrame:
+        """Internal method to download data from yfinance with session configuration."""
+        # Let yfinance handle its own session (curl_cffi required in v0.2.66+)
+        yf_ticker = yf.Ticker(ticker)
+
+        # Download data
+        data = yf_ticker.history(
+            start=start_date,
+            end=end_date + timedelta(days=1),  # Include end date
+            interval=interval,
+            auto_adjust=True,
+            prepost=False,
+            timeout=30
+        )
+
+        return data
+
     async def download_price_data(
         self,
         ticker: str,
@@ -218,14 +290,10 @@ class YahooFinanceService(BaseService):
                          ticker=ticker, start_date=start_date, end_date=end_date)
 
             try:
-                # Download data using yfinance
-                yf_ticker = yf.Ticker(ticker)
-                data = yf_ticker.history(
-                    start=start_date,
-                    end=end_date + timedelta(days=1),  # Include end date
-                    interval=interval,
-                    auto_adjust=True,
-                    prepost=False
+                # Download data using yfinance with retry mechanism
+                data = await self._retry_with_backoff(
+                    self._download_yfinance_data,
+                    ticker, start_date, end_date, interval
                 )
 
                 if not data.empty:
